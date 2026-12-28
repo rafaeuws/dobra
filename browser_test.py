@@ -1,6 +1,6 @@
 """Exercises real HTTP flows on a temporary SQLite instance without hotel credentials."""
 from playwright.sync_api import sync_playwright, expect
-import os, secrets, subprocess, tempfile, time, urllib.request
+import sqlite3, json, os, secrets, subprocess, tempfile, time, urllib.request
 
 base = 'http://127.0.0.1:38499'
 password = secrets.token_hex(16)
@@ -31,6 +31,12 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
             expect(p.locator('header')).to_be_visible()
             return p
         admin = login('admin')
+        admin.locator('.shortcut').filter(has_text='Em atraso').click()
+        expect(admin.locator('#view h1')).to_have_text('Em atraso')
+        expect(admin.locator('nav .on')).to_contain_text('Em atraso')
+        expect(admin.locator('#results')).to_contain_text('Nenhum pedido em atraso')
+        admin.reload()
+        expect(admin.locator('#view h1')).to_have_text('Em atraso')
         admin.get_by_text('Funcionários',exact=True).click()
         for user,role in [('maria','rec'),('ana','cam')]:
             admin.get_by_text('Cadastrar funcionário').click()
@@ -52,7 +58,21 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         guest.select_option('[name=q0]','2')
         guest.get_by_text('Enviar solicitação').click()
         expect(guest.locator('#tracking')).to_contain_text('Pedido recebido')
+        # Age only this temporary ticket to test a missed target without waiting 15 minutes.
+        with sqlite3.connect(os.path.join(directory,'local.db')) as db:
+            row=db.execute('SELECT id, doc FROM tickets').fetchone()
+            doc=json.loads(row[1])
+            doc['created']-=20*60000
+            db.execute('UPDATE tickets SET doc=? WHERE id=?',(json.dumps(doc),row[0]))
+            db.execute('UPDATE changes SET v=v+1')
         front=login('maria')
+        front.locator('nav button').filter(has_text='Em atraso').click()
+        expect(front.locator('#view h1')).to_have_text('Em atraso')
+        expect(front.locator('#results .over')).to_have_count(1)
+        front.locator('[aria-label="Buscar"]').fill('999')
+        expect(front.locator('#results .over')).to_have_count(0)
+        front.get_by_text('Limpar filtros').click()
+        front.screenshot(path='atrasos.png')
         front.locator('.row').filter(has_text='888').click()
         front.check('#verified')
         front.get_by_text('Validar e encaminhar').click()
@@ -61,13 +81,23 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         worker.set_viewport_size({'width':375,'height':812})
         worker.locator('.row').filter(has_text='888').click()
         worker.get_by_text('Aceitar chamado').click()
+        expect(worker.locator('dialog')).not_to_be_visible()
+        worker.locator('header .mobile').click()
+        worker.locator('nav button').filter(has_text='Meus chamados').click()
+        expect(worker.locator('#view h1')).to_have_text('Meus chamados')
+        worker.locator('.row').filter(has_text='888').click()
+        worker.get_by_text('Atualizar previsão').click()
+        expect(worker.locator('dialog')).not_to_be_visible()
+        expect(front.locator('#results .over')).to_have_count(1)
         expect(guest.locator('#tracking')).to_contain_text('Ana',timeout=15000)
-        expect(guest.locator('#tracking')).to_contain_text('Previsão de entrega')
+        expect(guest.locator('#tracking')).to_contain_text('Previsão de entrega',timeout=15000)
         assert guest.evaluate('document.documentElement.scrollWidth')<=375
         guest.screenshot(path='acompanhamento.png',full_page=True)
         worker.locator('.row').filter(has_text='888').click()
         worker.get_by_text('Finalizar entrega').click()
         expect(guest.locator('#tracking')).to_contain_text('Entrega finalizada',timeout=15000)
+        expect(front.locator('#results .over')).to_have_count(0,timeout=15000)
+        expect(front.locator('#view h1')).to_have_text('Em atraso')
         assert not errors, errors
         browser.close()
     finally:

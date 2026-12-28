@@ -24,12 +24,14 @@ function create(u,b,id,now=Date.now()){
 function change(u,t,b,staff,now=Date.now()){
  check(t&&t.rev===b.rev&&u.role!=='guest')
  const r=reception(u),s=u.role==='sg',active=t.state===2,mine=active&&t.owner===u.id,n=clean(b.note)
+ check(r||t.released!=null)
+ check(!b.note||typeof b.note==='string'&&b.note.length<=300,'Nota muito longa.')
  let action
  switch(b.action){
  case 'validate':check(r&&!t.state&&b.verified===true,'Confirme a hospedagem antes de liberar.');t.state=1;t.released=now;action='Hospedagem validada';break
  case 'take':check((s||u.role==='cam')&&t.state===1);t.owner=u.id;t.state=2;t.accepted=now;action='Chamado aceito';break
  case 'assign':{
- const dest=staff.find(v=>v.id===b.to&&v.role==='cam')
+ const dest=staff.find(v=>v.id===b.to&&v.role==='cam'&&v.enabled!==0)
  check(s&&[1,2].includes(t.state)&&dest&&dest.id!==t.owner)
  action=(active?'Reatribuído a ':'Atribuído a ')+dest.name;t.owner=dest.id;t.state=2;t.accepted??=now;break}
  case 'eta':
@@ -38,7 +40,7 @@ function change(u,t,b,staff,now=Date.now()){
  case 'finish':check(active&&(s||mine));t.done=now;t.state=3;t.finisher=u.id;action='Atendimento finalizado';break
  case 'close':check(r&&t.state===3);t.closed=now;t.state=4;action='Fechado pela recepção';break
  case 'cancel':check(r&&t.state<3&&n,'Informe o motivo do cancelamento.');t.state=5;t.closed=now;action='Cancelado';break
- case 'reopen':check(r&&[3,4].includes(t.state)&&n,'Informe o motivo da reabertura.');t.state=1;t.eta=0;t.requeued=now;t.owner='';t.done=t.closed=t.accepted=null;t.finisher='';t.returns=(t.returns||0)+1;action='Reaberto';break
+ case 'reopen':check(r&&[3,4].includes(t.state)&&n,'Informe o motivo da reabertura.');t.state=1;t.eta=now+t.goal*60000;t.requeued=now;t.owner='';t.done=t.closed=t.accepted=null;t.finisher='';t.returns=(t.returns||0)+1;action='Reaberto';break
  case 'comment':check((r||s||mine)&&t.state<5&&t.state!==4&&n,'Escreva o comentário.');action='Comentário';break
  case 'priority':check((r||s)&&t.state<3);t.urgent=!t.urgent;action=t.urgent?'Prioridade alta':'Prioridade normal';break
  default:check(false)
@@ -52,6 +54,7 @@ function publicStatus(t,team){
  const first=name=>name?.trim().split(/\s+/)[0]||'Equipe'
  const owner=team.find(a=>a.id===t.owner)
  return {id:t.id,state:t.state,created:t.created,accepted:t.accepted,done:t.done,
+   reopened:!!t.returns,items:t.items.map(i=>({item:i.item,qty:i.qty})),
    initial:t.accepted?first(t.events.find(e=>e.at===t.accepted&&/^(Chamado aceito|Atribuído a )/.test(e.text))?.by):'',owner:t.owner?first(owner?.name):'',by:t.accepted?first(assigned?.by):'',
    since:t.accepted?assigned?.at:null,eta:t.eta||t.created+t.goal*60000,now:Date.now()}
 }

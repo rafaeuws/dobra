@@ -1,6 +1,18 @@
-# Dobra 2.0 | Governança hoteleira
+# Dobra 2.2 | Governança hoteleira
 
 Aplicação web para um hotel. O GitHub guarda o código, o Render executa a aplicação Node.js 24 e o Neon mantém os dados em PostgreSQL. O funcionário entra pela raiz do domínio. A página pública é /hospede. O horário é o de Brasília.
+
+## Atualizar uma instalação existente
+
+Substitua os arquivos da atualização na raiz do mesmo repositório e publique em um único commit. Mantenha a conexão DATABASE_URL e o banco atual. Este pacote preserva as senhas e não executa redefinições. Se a instalação for nova, configure a senha inicial conforme a seção 3. A tela de acesso identifica a versão 2.2. Faça um teste em outra aba antes de liberar a equipe.
+
+## Filas de operação
+
+- **Em atraso** abre /#em-atraso com o maior atraso primeiro. São considerados todos os turnos, inclusive pedidos ainda em validação para a recepção. Cada perfil vê o que sua função permite. O limite é ultrapassado quando a hora atual excede a meta. A fila exclui entregas finalizadas, fechadas e canceladas. O contador lateral e os quatro indicadores consideram a fila completa. Os filtros restringem a lista abaixo.
+- **Meus chamados** abre /#meus-chamados para a governança e exibe somente a execução da pessoa conectada. O responsável anterior deixa de ver o pedido nessa tela após uma reatribuição.
+- **Visão geral** mostra atalhos para atrasos, pedidos a até cinco minutos do vencimento e tarefas do setor. Pendências incluem o fechamento administrativo. Em aberto conta apenas pedidos sem entrega.
+- **Relatórios** separa o atraso da fila do atraso das entregas realizadas e mantém o prazo original mesmo após revisão da previsão. Os gráficos agrupam registros pela abertura no período. A fila operacional inclui pedidos mais antigos, mesmo se não aparecerem no período do relatório.
+- **Hóspede** acompanha os itens solicitados. Se um pedido fechado for reaberto e a aba continuar aberta, o acompanhamento volta a exibir o atendimento. O prazo interno original é preservado. Na reabertura, a previsão ao hóspede é recalculada a partir da nova solicitação de atendimento.
 
 ## 1. GitHub
 
@@ -49,13 +61,13 @@ Abra **Funcionários → Cadastrar funcionário**. Preencha nome, login único, 
 
 | Tipo | Permissões |
 | --- | --- |
-| Administrador | Cadastros, acesso da supervisão da recepção, relatórios e previsão |
+| Administrador | Cadastros e promoção de administradores, acesso da supervisão da recepção, relatórios e previsão |
 | Recepção | Criar, validar no PMS, comentar, priorizar, atualizar previsão, fechar, cancelar e reabrir |
 | Supervisão da recepção | Recepção e relatórios |
 | Camareira | Aceitar chamado livre, comentar, atualizar previsão e concluir os próprios |
 | Supervisão da governança | Aceitar, atribuir, redistribuir, comentar, priorizar, ajustar previsão, finalizar e consultar relatórios |
 
-A conta admin é única. Ações de governança, como atribuir e finalizar, são executadas com as contas nominais desse setor. O log de alterações cadastrais fica em personnel_log. As sessões expiram em 12 horas.
+A conta principal admin é protegida. Outros administradores podem ser cadastrados ou promovidos em Funcionários. Use logins individuais. Ações de governança, como atribuir e finalizar, são executadas com as contas nominais desse setor. O log de alterações cadastrais fica em personnel_log. As sessões expiram em 12 horas.
 
 ## 5. Atendimento ao hóspede
 

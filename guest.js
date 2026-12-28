@@ -41,7 +41,7 @@ async function pollGuest(){
  try{
   const t=await api('status',{key:k})
   if(k!==followKey||!$('tracking'))return
-  const active=t.state<3,late=active&&t.now>=t.eta
+  const active=t.state<3,late=active&&t.now>t.eta
   const titles=['Pedido recebido','Aguardando a equipe','Em atendimento','Entrega finalizada','Atendimento concluído','Pedido cancelado']
   const descriptions=['A recepção está conferindo os dados da hospedagem.','A recepção confirmou seu pedido. Aguardamos o aceite da governança.','A equipe já assumiu seu atendimento.','Se faltou algo, fale com a recepção.','Obrigado por se hospedar conosco!','Para mais informações, entre em contato com a recepção.']
   const hour=ms=>new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})
@@ -50,13 +50,16 @@ async function pollGuest(){
   const line=(label,value)=>'<div class="flex sp"><span>'+label+'</span><b>'+value+'</b></div>'
   $('tracking').innerHTML=`<small>Protocolo #${t.id} · ${date(t.created)}</small><h1>${titles[t.state]}</h1>
   <div class="steps">${[0,1,2,3].map(i=>'<i class="'+(t.state!==5&&t.state>=i?'filled':'')+'"></i>').join('')}</div>
+  ${t.reopened&&active?'<div class="notice">A recepção reabriu seu chamado para dar continuidade ao atendimento.</div>':''}
   <p>${descriptions[t.state]}</p>
+  ${t.items?.length?'<div><small>Seu pedido</small><b>'+t.items.map(i=>esc(i.qty)+' × '+esc(i.item)).join(' · ')+'</b></div>':''}
   ${line('Pedido enviado',when(t.created))}
   ${t.accepted?line('Aceite inicial',esc(t.initial)+' · '+when(t.accepted))+line('Responsável atual',esc(t.owner))+(t.since!==t.accepted?line('Reatribuído às',when(t.since)):'')+(t.by!==t.owner&&t.since!==t.accepted?line('Atribuído por',esc(t.by)):''):''}
   ${t.done?line('Entregue às',when(t.done)):''}
-  ${active?'<div class="notice">'+(late?'<b>O horário previsto já passou.</b><p>Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.</p>':'<small>Previsão de entrega</small><h1>'+when(t.eta)+'</h1><p>Em cerca de '+Math.ceil((t.eta-t.now)/60000)+' min · horário de Brasília</p>')+'</div>':''}
+  ${active?'<div class="notice">'+(late?'<b>O horário previsto já passou.</b><p>Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.</p>':'<small>Previsão de entrega</small><h1>'+when(t.eta)+'</h1><p>Em cerca de '+Math.max(1,Math.ceil((t.eta-t.now)/60000))+' min · horário de Brasília</p>')+'</div>':''}
   <small>Atualizado às ${hour(t.now)}${active?' · Atualização automática':''}</small>`
-  if(t.state===5||t.state===4)return
+  if(t.state===5)return
+  if(t.state===4){followTimer=setTimeout(pollGuest,30000);return}
  }catch(e){
   if(k!==followKey||!$('tracking'))return
   $('tracking').innerHTML='<p>'+esc(e.message)+'</p><button onclick="clearTimeout(followTimer);pollGuest()">Atualizar</button>'

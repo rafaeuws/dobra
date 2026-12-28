@@ -13,6 +13,33 @@
 .center p{font-size:15px;line-height:1.55}
 @media(max-width:1160px){.welcome{margin:-16px -16px 0}}
 @media(max-width:500px){.center input,.center select,.center textarea{font-size:16px}.center .item{min-height:53px}}
+nav button.on{box-shadow:inset 3px 0 #88e2c2}
+nav button .count{margin-left:auto;background:#fcdfd3;color:#922b18;padding:2px 7px;border-radius:16px;font-size:12px}
+.count:empty,[hidden]{display:none!important}
+.shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.shortcut{background:white;color:#0b6e60;padding:14px 12px;gap:7px;text-align:left;justify-content:flex-start;font-size:13px}
+.shortcut span{flex:1}.shortcut strong{font-size:21px}.shortcut svg:last-child{width:15px}
+.shortcut.red,.expired{background:#fff1eb;color:#a8361b;border-color:#efc4b2}
+.shortcut.amber,.soon{color:#87510b}.shortcut.amber{background:#fff8e8;border-color:#f1d7aa}
+.row.over{box-shadow:inset 3px 0 #d05230}
+.row:hover{background:#f3faf8}.row small.late{color:#b43f22}
+.toast{overflow-wrap:anywhere}
+#stale{position:sticky;top:0;z-index:1}
+#alertsList button{text-align:left;justify-content:space-between;width:100%;overflow-wrap:anywhere}
+#alertsList .alertInfo{flex:1}
+@media(max-width:1150px){.shortcuts{grid-template-columns:1fr 1fr}.metric strong{font-size:24px}}
+@media(max-width:740px){
+ .shortcuts{gap:8px}.shortcut{font-size:12px;padding:10px;gap:6px}.shortcut svg:last-child{display:none}
+ .row:not(.head){grid-template-columns:minmax(0,1fr) auto}
+ .row>div:nth-child(1){grid-area:1/1}.row>div:nth-child(2){grid-area:2/1}.row>div:nth-child(3){grid-area:1/2;text-align:right}
+ .row>div:nth-child(4){grid-area:3/1/4/3}.row>div:nth-child(5){grid-area:2/2;max-width:134px}
+ .row>div:nth-child(4):before{content:'Responsável · ';color:var(--muted)}
+ .filters input,.filters select,dialog input,dialog select,textarea{font-size:16px}
+ .filters input{flex-basis:100%}
+ .page{padding-bottom:70px}.profile{overflow-wrap:anywhere}
+}
+@media(max-width:390px){.shortcut>svg{display:none}.row:not(.head){padding:12px}.card.metric strong{font-size:21px}}
+@media print{.shortcuts{display:none}.row:not(.head){display:grid!important}.rows{overflow:visible}}
 </style>
 <div id="offline" role="alert"></div><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
@@ -33,7 +60,7 @@ async function api(path,b={}){
  return res.json()
 }
 function requestForm(g){
- return `<form onsubmit="submitRequest(event,${g})"><input type="hidden" name="key" value="${key()}"><div class="pair">${g?'<label>Seu nome<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>':''}<label>Apartamento<input name="room" required inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="Ex. 304"></label></div>
+ return `<form onsubmit="submitRequest(event,${g})"><input type="hidden" name="key" value="${key()}"><div class="pair">${g?'<label>Seu nome<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>':''}<label>Apartamento<input name="room" autocomplete="off" required inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="Ex. 304"></label></div>
  <div><h3>O que você precisa?</h3><small>Escolha a quantidade de cada item.</small><div class="pair items">${Object.keys(catalog).map((k,i)=>'<label class="item">'+k+'<select name="q'+i+'">'+Array.from({length:i===8||i===9||i===10?2:11},(_,q)=>opt(q,q||'–',0)).join('')+'</select></label>').join('')}</div></div>
  <label>Observações<textarea name="note" maxlength="300" placeholder="Para Outros, descreva o pedido."></textarea></label>${g?'<small>A recepção confirmará os dados da hospedagem antes de encaminhar o pedido. Para urgências, ligue para a recepção.</small>':'<label><input type="checkbox" name="urgent"> Prioridade alta</label>'}
  <div class="err" role="alert"></div><button class="primary">Enviar solicitação</button></form>`
@@ -90,7 +117,7 @@ async function pollGuest(){
  try{
   const t=await api('status',{key:k})
   if(k!==followKey||!$('tracking'))return
-  const active=t.state<3,late=active&&t.now>=t.eta
+  const active=t.state<3,late=active&&t.now>t.eta
   const titles=['Pedido recebido','Aguardando a equipe','Em atendimento','Entrega finalizada','Atendimento concluído','Pedido cancelado']
   const descriptions=['A recepção está conferindo os dados da hospedagem.','A recepção confirmou seu pedido. Aguardamos o aceite da governança.','A equipe já assumiu seu atendimento.','Se faltou algo, fale com a recepção.','Obrigado por se hospedar conosco!','Para mais informações, entre em contato com a recepção.']
   const hour=ms=>new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})
@@ -99,13 +126,16 @@ async function pollGuest(){
   const line=(label,value)=>'<div class="flex sp"><span>'+label+'</span><b>'+value+'</b></div>'
   $('tracking').innerHTML=`<small>Protocolo #${t.id} · ${date(t.created)}</small><h1>${titles[t.state]}</h1>
   <div class="steps">${[0,1,2,3].map(i=>'<i class="'+(t.state!==5&&t.state>=i?'filled':'')+'"></i>').join('')}</div>
+  ${t.reopened&&active?'<div class="notice">A recepção reabriu seu chamado para dar continuidade ao atendimento.</div>':''}
   <p>${descriptions[t.state]}</p>
+  ${t.items?.length?'<div><small>Seu pedido</small><b>'+t.items.map(i=>esc(i.qty)+' × '+esc(i.item)).join(' · ')+'</b></div>':''}
   ${line('Pedido enviado',when(t.created))}
   ${t.accepted?line('Aceite inicial',esc(t.initial)+' · '+when(t.accepted))+line('Responsável atual',esc(t.owner))+(t.since!==t.accepted?line('Reatribuído às',when(t.since)):'')+(t.by!==t.owner&&t.since!==t.accepted?line('Atribuído por',esc(t.by)):''):''}
   ${t.done?line('Entregue às',when(t.done)):''}
-  ${active?'<div class="notice">'+(late?'<b>O horário previsto já passou.</b><p>Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.</p>':'<small>Previsão de entrega</small><h1>'+when(t.eta)+'</h1><p>Em cerca de '+Math.ceil((t.eta-t.now)/60000)+' min · horário de Brasília</p>')+'</div>':''}
+  ${active?'<div class="notice">'+(late?'<b>O horário previsto já passou.</b><p>Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.</p>':'<small>Previsão de entrega</small><h1>'+when(t.eta)+'</h1><p>Em cerca de '+Math.max(1,Math.ceil((t.eta-t.now)/60000))+' min · horário de Brasília</p>')+'</div>':''}
   <small>Atualizado às ${hour(t.now)}${active?' · Atualização automática':''}</small>`
-  if(t.state===5||t.state===4)return
+  if(t.state===5)return
+  if(t.state===4){followTimer=setTimeout(pollGuest,30000);return}
  }catch(e){
   if(k!==followKey||!$('tracking'))return
   $('tracking').innerHTML='<p>'+esc(e.message)+'</p><button onclick="clearTimeout(followTimer);pollGuest()">Atualizar</button>'

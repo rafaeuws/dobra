@@ -29,7 +29,7 @@ async function start(){
  delete process.env.ADMIN_INITIAL_PASSWORD
  delete process.env.ADMIN_RESET_PASSWORD
  delete process.env.DOBRA_ADMIN_RECOVERY
- http.createServer(serve).listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Dobra disponível · múltiplos administradores'))
+ http.createServer(serve).listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Dobra 2.2 · filas de atendimento'))
 }
 async function limit(key,max,ms){
  const now=Date.now()
@@ -93,7 +93,7 @@ async function serve(req,res){
  res.setHeader('Content-Type','application/json')
  const send=x=>res.end(JSON.stringify(x))
  try{
- if(req.method==='GET'&&url==='/healthz')return send({ok:true})
+ if(req.method==='GET'&&url==='/healthz')return send({ok:true,version:'2.2'})
  check(req.method==='POST'&&req.headers['x-dobra']==='1'&&(!req.headers['sec-fetch-site']||req.headers['sec-fetch-site']==='same-origin'))
  let raw='';req.setEncoding('utf8');for await(const c of req){raw+=c;check(raw.length<8192)}
  const b=JSON.parse(raw),now=Date.now(),token=digest(req.headers.cookie?.match(/(?:^|; )dobra=([a-f0-9]+)/)?.[1]||'')
@@ -131,12 +131,20 @@ async function serve(req,res){
  }
  if(url==='/list'){
   const version=digest(JSON.stringify([u,await read.one('SELECT v FROM changes WHERE id=1')]))
-  if(b.version===version)return send({same:true,now})
+  if(b.version===version)return send({same:true,now:Date.now()})
   const team=await staff(read,u.role==='admin')
   const where=reception(u)?'':" WHERE CAST(doc->>'state' AS INTEGER) BETWEEN 1 AND "+(supervisor(u)?5:2)+" AND (doc->>'released') IS NOT NULL"
   const rows=(await read.all('SELECT doc FROM tickets'+where+' ORDER BY id DESC')).map(({doc})=>{
    const t=decode(doc);if(!reception(u))delete t.guestName;return t})
-  return send({u,staff:team,rows,now,version})
+  if(u.role!=='admin'){
+   const historical=new Set(rows.flatMap(t=>[t.owner,t.finisher]).filter(Boolean))
+   for(const person of team)historical.delete(person.id)
+   if(historical.size){
+    const disabled=await read.all('SELECT id,name,enabled FROM users WHERE enabled=0')
+    team.push(...disabled.filter(a=>historical.has(a.id)))
+   }
+  }
+  return send({u,staff:team,rows,now:Date.now(),version})
  }
  if(url==='/guest')await limit('guest'+ip,100,60000)
  const result=await transaction(async q=>{

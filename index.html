@@ -13,6 +13,33 @@
 .center p{font-size:15px;line-height:1.55}
 @media(max-width:1160px){.welcome{margin:-16px -16px 0}}
 @media(max-width:500px){.center input,.center select,.center textarea{font-size:16px}.center .item{min-height:53px}}
+nav button.on{box-shadow:inset 3px 0 #88e2c2}
+nav button .count{margin-left:auto;background:#fcdfd3;color:#922b18;padding:2px 7px;border-radius:16px;font-size:12px}
+.count:empty,[hidden]{display:none!important}
+.shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.shortcut{background:white;color:#0b6e60;padding:14px 12px;gap:7px;text-align:left;justify-content:flex-start;font-size:13px}
+.shortcut span{flex:1}.shortcut strong{font-size:21px}.shortcut svg:last-child{width:15px}
+.shortcut.red,.expired{background:#fff1eb;color:#a8361b;border-color:#efc4b2}
+.shortcut.amber,.soon{color:#87510b}.shortcut.amber{background:#fff8e8;border-color:#f1d7aa}
+.row.over{box-shadow:inset 3px 0 #d05230}
+.row:hover{background:#f3faf8}.row small.late{color:#b43f22}
+.toast{overflow-wrap:anywhere}
+#stale{position:sticky;top:0;z-index:1}
+#alertsList button{text-align:left;justify-content:space-between;width:100%;overflow-wrap:anywhere}
+#alertsList .alertInfo{flex:1}
+@media(max-width:1150px){.shortcuts{grid-template-columns:1fr 1fr}.metric strong{font-size:24px}}
+@media(max-width:740px){
+ .shortcuts{gap:8px}.shortcut{font-size:12px;padding:10px;gap:6px}.shortcut svg:last-child{display:none}
+ .row:not(.head){grid-template-columns:minmax(0,1fr) auto}
+ .row>div:nth-child(1){grid-area:1/1}.row>div:nth-child(2){grid-area:2/1}.row>div:nth-child(3){grid-area:1/2;text-align:right}
+ .row>div:nth-child(4){grid-area:3/1/4/3}.row>div:nth-child(5){grid-area:2/2;max-width:134px}
+ .row>div:nth-child(4):before{content:'Responsável · ';color:var(--muted)}
+ .filters input,.filters select,dialog input,dialog select,textarea{font-size:16px}
+ .filters input{flex-basis:100%}
+ .page{padding-bottom:70px}.profile{overflow-wrap:anywhere}
+}
+@media(max-width:390px){.shortcut>svg{display:none}.row:not(.head){padding:12px}.card.metric strong{font-size:21px}}
+@media print{.shortcuts{display:none}.row:not(.head){display:grid!important}.rows{overflow:visible}}
 </style>
 <div id="offline" role="alert"></div><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
@@ -26,8 +53,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const colors=['#97600e','#2468ac','#6954aa','#087769','#46636b','#a84537']
 let version='',lastRender=0,u,staff=[],rows=[],page=0,filter='active',search='',who='',offset=0,selected,toastTimer,known=null,seq=0,from='',until='',scope='',guestMode=location.pathname==='/hospede'
 const now=()=>Date.now()+offset,zone={timeZone:'America/Sao_Paulo'},day=v=>new Date(v).toLocaleDateString('sv-SE',zone),time=v=>new Date(v).toLocaleTimeString('pt-BR',{...zone,hour:'2-digit',minute:'2-digit'}),stamp=v=>v?day(v).split('-').reverse().join('/')+' '+time(v):'—'
-const nameOf=id=>esc(staff.find(x=>x.id===id)?.name||id||'—'),items=t=>t.items.map(x=>(x.qty>1?x.qty+'× ':'')+esc(x.item)).join(', ')
-const mins=ms=>Math.max(0,Math.floor(ms/60000)),late=t=>((t.done||now())-t.created)>t.goal*60000
+const rawName=id=>staff.find(x=>x.id===id)?.name||id||'—',nameOf=id=>esc(rawName(id)),items=t=>t.items.map(x=>(x.qty>1?x.qty+'× ':'')+esc(x.item)).join(', ')
+const mins=ms=>Math.max(0,Math.floor(ms/60000)),late=t=>t.state!==5&&((t.done||now())-t.created)>t.goal*60000
 const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length/60000)+' min':'—'
 const opt=(id,name,v)=>'<option value="'+esc(id)+'" '+(String(id)===String(v)?'selected':'')+'>'+esc(name)+'</option>'
 function toast(s){clearTimeout(toastTimer);$('toast').textContent=s;toastTimer=setTimeout(()=>$('toast').textContent='',4500)}
@@ -41,52 +68,104 @@ async function api(path,b={}){
 }
 /*SIM*/
 function login(){
- guestMode=false;rows=[];staff=[];known=null;
- app.innerHTML='<section class="center">'+brand+'<form class="card" onsubmit="signIn(event)"><h1>Acesso da equipe</h1><label>Usuário<input name="id" required autocomplete="username"></label><label>Senha<input type="password" name="password" required autocomplete="current-password"></label><button class="primary">Entrar</button><button type="button" onclick="portal()">Sou hóspede</button></form></section>'
+ seq++;u=null;guestMode=false;rows=[];staff=[];known=null;
+ app.innerHTML='<section class="center">'+brand+'<form class="card" onsubmit="signIn(event)"><h1>Acesso da equipe</h1><small>Dobra 2.2 · Governança</small><label>Usuário<input name="id" required autocapitalize="none" spellcheck="false" autocomplete="username"></label><label>Senha<input type="password" name="password" required autocomplete="current-password"></label><label><input type="checkbox" onchange="this.form.elements.password.type=this.checked?&quot;text&quot;:&quot;password&quot;"> Mostrar senha</label><button class="primary">Entrar</button><button type="button" onclick="portal()">Sou hóspede</button></form></section>'
 }
 async function signIn(e){e.preventDefault();try{await api('login',Object.fromEntries(new FormData(e.target)));await refresh(true)}catch(err){toast(err.message)}}
 async function logout(){try{await api('logout');location.reload()}catch(e){toast(e.message)}}
-function alerts(){return rows.filter(t=>reception(u)?[0,3].includes(t.state):t.state===1||t.state===2&&t.owner===u.id)}
-async function refresh(initial=false){
- const n=++seq
- try{
- const data=await api('list',{version:initial?'':version});if(n!==seq||guestMode)return
- $('offline').textContent=''
- if(data.same){
- offset=data.now-Date.now()
- if(!modal.open&&Date.now()-lastRender>30000&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName))render()
- return
- }
- if(u&&data.u.id!==u.id){modal.close();known=null;initial=true}
- version=data.version||''
- ;({u,staff,rows}=data);offset=data.now-Date.now();$('offline').textContent=''
- const current=alerts(),fresh=current.filter(t=>known&&!known.has(t.id+'-'+t.state))
- known=new Set(current.map(t=>t.id+'-'+t.state))
+let syncing=0,timeStampKey='',pendingUpdate=false
+function alerts(){
+ const at=now()
+ return rows.filter(t=>reception(u)?t.state===0||t.state===3||overdue(t,at):t.state===1||currentUser(t)||u.role==='sg'&&overdue(t,at))
+   .sort((a,b)=>Number(overdue(b,at))-Number(overdue(a,at))||deadline(a)-deadline(b))
+}
+function syncCounters(){
+ const at=now(),current=alerts()
+ const id=t=>t.id+'-'+t.state+'-'+t.owner+'-'+(overdue(t,at)?'late':'ok')
+ const fresh=current.filter(t=>known&&!known.has(id(t)))
+ known=new Set(current.map(id))
  if(fresh.length){
- const msg=fresh.length+' novo(s) aviso(s) · Apto. '+fresh[0].room
- toast(msg);if(window.Notification?.permission==='granted')try{new Notification('Dobra',{body:msg})}catch{}
+  const msg=(overdue(fresh[0],at)?'Prazo ultrapassado':'Novo aviso')+' · Apto. '+fresh[0].room+(fresh.length>1?' e mais '+(fresh.length-1):'')
+  toast(msg)
+  if(globalThis.Notification?.permission==='granted')try{new Notification('Dobra',{body:msg})}catch{}
  }
- if(initial){page=supervisor(u)?0:1;filter='active';search=who=scope='';from=day(now()-6*86400000);until=day(now());shell()}
- else if($('badge')){$('badge').innerHTML=badge();if(page===1&&$('results'))updateTable();else if(!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName))render()}
- }catch(e){if(u||initial&&!app.innerHTML)$('offline').innerHTML='Sem atualização · <button class="plain" style="display:inline" onclick="refresh(!u)">Tentar de novo</button>'}
+ if($('badge'))$('badge').innerHTML=badge()
+ for(const [i,count] of [[4,rows.filter(t=>overdue(t,at)).length],[5,rows.filter(currentUser).length]]){
+  const el=$('navcount'+i);if(el)el.textContent=count||''
+ }
+}
+async function refresh(initial=false,automatic=false){
+ if(automatic&&syncing)return
+ const n=++seq;syncing++
+ try{
+  const data=await api('list',{version:initial?'':version})
+  if(n!==seq||guestMode)return
+  $('offline').textContent='';offset=data.now-Date.now()
+  if(!data.same){
+   if(u&&(u.id!==data.u.id||u.role!==data.u.role)){modal.close();known=null;initial=true}
+   version=data.version||''
+   ;({u,staff,rows}=data)
+  }
+  if(initial){
+   from=day(now()-6*86400000);until=day(now());scope=''
+   go(routePage(),'active',false)
+  }
+  syncCounters()
+  const at=now()
+  const clockKey=Math.floor(at/60000)+'/'+rows.filter(t=>t.state<3).map(t=>[t.id,Math.ceil((deadline(t)-at)/60000),overdue(t,at),near(t,at),Math.floor(overTime(t,at)/60000)].join(':')).join(',')
+  const changed=clockKey!==timeStampKey||!data.same||pendingUpdate
+  timeStampKey=clockKey
+  if(initial||!changed)return
+  pendingUpdate=false
+  if([1,4,5].includes(page)&&$('results')){
+   const selector=$('ownerFilter')
+   if(selector&&!data.same&&document.activeElement!==selector){
+    const options=person(who)
+    if(selector.dataset?.snapshot!==options){
+      selector.innerHTML=options
+      if(selector.dataset)selector.dataset.snapshot=options
+      if(who&&!staff.some(a=>a.id===who))who=''
+    }
+   }
+   updateTable()
+  }else if(page!==3||!data.same){
+   if(!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||modal.open)render()
+   else pendingUpdate=true
+  }
+  if(modal.open&&$('alertsList'))$('alertsList').innerHTML=alertList()
+  if(modal.open&&$('liveDue')&&selected)$('liveDue').innerHTML=dueLabel(selected,at)
+  const message=$('stale')
+  if(modal.open&&message&&selected&&rows.find(t=>t.id===selected.id)?.rev!==selected.rev){
+   message.hidden=false
+   modal.querySelectorAll('[data-ticket]').forEach(el=>el.disabled=true)
+  }
+ }catch(e){
+  if(u||initial&&!app.innerHTML)$('offline').innerHTML='Sem atualização · <button class="plain" style="display:inline" onclick="refresh(!u)">Tentar de novo</button>'
+ }finally{syncing--}
 }
 const badge=()=>icon('bell')+(alerts().length?'<i>'+alerts().length+'</i>':'')
 function shell(){
- const nav=(i,k,l)=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+icon(k)+l+'</button>'
- app.innerHTML=`<aside><div class="flex sp">${brand}<button aria-label="Fechar menu" class="mobile plain" style="color:white" onclick="menu()">${icon('x')}</button></div><nav><div class="over">Operação</div>${nav(0,'home','Visão geral')}${nav(1,'list','Solicitações')}${supervisor(u)?nav(2,'graph','Relatórios'):''}${!reception(u)?'<button onclick="go(1, &quot;mine&quot;)">'+icon('guest')+'Meus chamados</button>':''}<button onclick="go(1, &quot;late&quot;)">${icon('clock')}Em atraso</button>${u.role==='admin'?nav(3,'guest','Funcionários'):''}<div class="over">Atendimento</div><button onclick="portal()">${icon('guest')}Área do hóspede</button></nav><footer><button class="plain" style="color:white" onclick="passwordForm()">Trocar senha</button><button class="plain" style="color:white" onclick="logout()">Sair da conta</button></footer></aside>
+ const nav=(i,k,l)=>`<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(k)}${l}${[4,5].includes(i)?'<span class="count" id="navcount'+i+'">'+((i===4?rows.filter(t=>overdue(t)):rows.filter(currentUser)).length||'')+'</span>':''}</button>`
+ app.innerHTML=`<aside><div class="flex sp">${brand}<button aria-label="Fechar menu" class="mobile plain" style="color:white" onclick="menu()">${icon('x')}</button></div><nav><div class="over">Operação</div>${nav(0,'home','Visão geral')}${nav(1,'list','Solicitações')}${!reception(u)?nav(5,'guest','Meus chamados'):''}${nav(4,'clock','Em atraso')}${supervisor(u)?nav(2,'graph','Relatórios'):''}${u.role==='admin'?nav(3,'guest','Funcionários'):''}<div class="over">Atendimento</div><button onclick="portal()">${icon('guest')}Área do hóspede</button></nav><footer><button class="plain" style="color:white" onclick="passwordForm()">Trocar senha</button><button class="plain" style="color:white" onclick="logout()">Sair da conta</button></footer></aside>
  <main><header><div class="flex"><button class="mobile" aria-label="Menu" onclick="menu()">${icon('menu')}</button><span class="desktop">${icon('hotel')}</span><b>${demo?'Hotel Aurora':'Governança'}</b></div><div class="flex"><button class="bell" aria-label="Avisos" id="badge" onclick="notifications()">${badge()}</button><div class="avatar desktop">${esc(u.name.split(' ').slice(0,2).map(x=>x[0]).join(''))}</div><div class="profile"><b>${esc(u.name)}</b><small>${roles[u.role]}</small></div></div></header><section class="page" id="view"></section></main>`
  render()
 }
 function menu(){document.querySelector('aside').classList.toggle('show')}
-function go(i,f='active'){page=i;filter=f;search=who='';shell()}
 function portal(){if(!demo){window.open('/hospede','_blank','noopener');return}guestMode=true;welcome()}
 function show(title,body){modal.scrollTop=0;modal.innerHTML='<div class="flex sp"><h2>'+title+'</h2><button aria-label="Fechar janela" onclick="modal.close()">'+icon('x')+'</button></div><div class="stack">'+body+'<div class="err" id="error" role="alert"></div></div>';if(!modal.open)modal.showModal();modal.scrollTop=0}
-function notifications(){show('Avisos da equipe',alerts().map(t=>'<button onclick="detail('+t.id+')">Apto. '+t.room+' · '+items(t)+' · '+states[t.state]+'</button>').join('')||'<p>Sem avisos pendentes.</p>');if(!demo&&window.Notification&&Notification.permission==='default')$('error').insertAdjacentHTML('beforebegin','<button onclick="Notification.requestPermission().then(()=>notifications())">Ativar alertas do navegador</button>')}
+function alertList(){
+ const at=now()
+ return alerts().map(t=>`<button onclick="detail(${t.id})"><div class="alertInfo">Apto. ${esc(t.room)} · ${items(t)}<small>${states[t.state]} · #${t.id}</small></div><div>${dueLabel(t,at)}</div></button>`).join('')||'<p>Sem avisos pendentes.</p>'
+}
+function notifications(){
+ show('Avisos da equipe','<div class="stack" id="alertsList">'+alertList()+'</div>')
+ if(!demo&&globalThis.Notification&&Notification.permission==='default')$('error').insertAdjacentHTML('beforebegin','<button onclick="Notification.requestPermission().then(()=>notifications())">Ativar alertas do navegador</button>')
+}
 function title(h,p,btn=''){return '<div class="title"><div><h1>'+h+'</h1><p>'+p+'</p></div>'+btn+'</div>'}
 const metric=(k,l,v,h,c)=>`<div class="card metric"><div class="ico" style="background:${c}16;color:${c}">${icon(k)}</div><b>${l}</b><strong>${v}</strong><small>${h}</small></div>`
 function metrics(a,report){
  const open=(report?a:rows).filter(t=>t.state<3),done=a.filter(t=>t.done),on=done.filter(t=>!late(t)).length
- return '<div class="grid">'+metric('list',report?'Solicitações':'Em aberto',report?a.length:open.length,report?open.length+' em aberto':open.filter(late).length+' fora do prazo','#2369ae')+metric('ok','Entregues',done.length,report?'Inclui fechados':'Pedidos de hoje','#087769')+metric('clock','Tempo médio',avg(done.map(t=>t.done-t.created)),'Do pedido à entrega','#7350b6')+metric('target','No prazo',done.length?Math.round(100*on/done.length)+'%':'—',on+' de '+done.length+' entregas','#bc6920')+'</div>'
+ return '<div class="grid">'+metric('list',report?'Solicitações':'Em aberto',report?a.length:open.length,report?open.length+' em aberto':open.filter(t=>overdue(t)).length+' em atraso · todos os dias','#2369ae')+metric('ok','Entregues',done.length,report?'Inclui fechados':'Dos pedidos de hoje','#087769')+metric('clock','Tempo médio',avg(done.map(t=>t.done-t.created)),'Do pedido à entrega','#7350b6')+metric('target','No prazo',done.length?Math.round(100*on/done.length)+'%':'—',on+' de '+done.length+' entregas','#bc6920')+'</div>'
 }
 function charts(a){
  const bars=Array(12).fill(0),counts=[0,0,0,0,0]
@@ -97,23 +176,112 @@ function charts(a){
  <section class="card"><h2>Status dos pedidos</h2><p>Distribuição por etapa</p><div class="flex" style="min-height:178px;gap:5%;justify-content:center;flex-wrap:wrap"><div class="ring" style="background:${a.length?'conic-gradient('+parts.join(',')+')':'#edf2f2'}"><div>${a.length}<small>Total</small></div></div><div class="legend">${['Validação','Disponíveis','Em atendimento','Entregues','Cancelados'].map((l,i)=>'<div><i class="dot" style="background:'+palette[i]+'"></i>'+l+'<b>'+counts[i]+'</b></div>').join('')}</div></div></section></div>`
 }
 const pill=t=>'<span class="pill" style="color:'+colors[t.state]+';background:'+colors[t.state]+'14"><i class="dot" style="background:currentColor"></i>'+states[t.state]+'</span>'
-function table(list,home=false){
- return `<section class="card rows"><div class="flex sp pad"><h2>${home?'Fila de atendimento':'Chamados ('+list.length+')'}</h2>${home?'<button class="plain" onclick="go(1)">Ver todos '+icon('arrow')+'</button>':''}</div><div class="row head"><div>Apto.</div><div>Solicitação</div><div>Status</div><div>Responsável</div><div>Tempo</div></div>${list.map(t=>`<button class="row" onclick="detail(${t.id})"><div><b>${t.room}</b><small>#${t.id}</small></div><div><b>${items(t)}</b><small>${t.urgent?'<b class="late">Alta · </b>':''}${day(t.created)===day(now())?time(t.created):stamp(t.created)} · ${t.guest?'Hóspede':'Recepção'}</small></div><div>${pill(t)}</div><div>${nameOf(t.owner)}</div><div class="${late(t)&&t.state!==5?'late':''}">${t.state===5?'—':mins((t.done||now())-t.created)+' min<small>Meta '+t.goal+' min</small>'}</div>${icon('arrow')}</button>`).join('')||'<div class="empty">Nenhuma solicitação nesta fila.</div>'}</section>`
+const routes=['visao-geral','solicitacoes','relatorios','funcionarios','em-atraso','meus-chamados']
+const allowed=i=>[0,1,4].includes(i)||i===2&&supervisor(u)||i===3&&u.role==='admin'||i===5&&!reception(u)
+const routePage=()=>{const i=routes.indexOf((location.hash||'').slice(1));return allowed(i)?i:supervisor(u)?0:1}
+let priority='',sliceSize=50,busyTicket=false
+function go(i,f='active',push=true){
+ if(!allowed(i))return
+ if(modal.open)modal.close()
+ page=i;filter=f;search=who=priority='';sliceSize=50
+ if(push&&typeof history!=='undefined'&&location.hash!=='#'+routes[i]){
+  try{history.pushState({},'','#'+routes[i])}catch{}
+ }
+ shell();globalThis.scrollTo?.(0,0)
 }
-function queue(){
- return rows.filter(t=>(filter==='all'||filter==='active'&&t.state<4||filter==='late'&&t.state<3&&late(t)||filter==='mine'&&t.owner===u.id&&t.state===2||String(t.state)===filter)&&(!who||who===t.owner)&&[t.room,'#'+t.id,items(t)].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Number(a.state>3)-Number(b.state>3)||(a.state>3?b.id-a.id:Number(b.urgent)-Number(a.urgent)||a.created-b.created))
+globalThis.addEventListener?.('popstate',()=>{if(u&&!guestMode)go(routePage(),'active',false)})
+const deadline=t=>t.created+t.goal*60000
+const overdue=(t,at=now())=>t.state<3&&at>deadline(t)
+const near=(t,at=now())=>t.state<3&&deadline(t)>=at&&deadline(t)-at<=300000
+const overTime=(t,at=now())=>Math.max(0,at-deadline(t))
+const duration=ms=>ms<=0?'0 min':ms<60000?'< 1 min':ms<3600000?mins(ms)+' min':Math.floor(ms/3600000)+' h '+mins(ms)%60+' min'
+const currentUser=t=>t.state===2&&t.owner===u.id
+const normalize=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+function dueLabel(t,at){
+ if(t.state===5)return '<span class="muted">Cancelado</span>'
+ const end=t.done||at,lag=end-deadline(t)
+ if(t.done)return '<b>'+duration(end-t.created)+'</b><small class="'+(lag>0?'late':'')+'">'+(lag>0?duration(lag)+' além da meta':'No prazo')+'</small>'
+ if(lag>0)return '<b class="late">'+duration(lag)+' de atraso</b><small>Meta às '+time(deadline(t))+'</small>'
+ return '<b class="'+(near(t,at)?'soon':'')+'">'+Math.ceil(-lag/60000)+' min restantes</b><small>Meta às '+time(deadline(t))+'</small>'
 }
-function updateTable(){$('results').innerHTML=table(queue())}
-const person=v=>opt('','Toda a equipe',v)+staff.filter(a=>['cam','sg'].includes(a.role)).map(a=>opt(a.id,a.name,v)).join('')
+function table(list,home=false,at=now()){
+ const label=page===4?'Em atraso':page===5?'Meus chamados':'Chamados'
+ const limited=home?list.slice(0,6):list.slice(0,sliceSize)
+ const empty=(search||who||priority||filter!=='active')?'Nenhum resultado com esses filtros.':page===4?'Nenhum pedido em atraso.':page===5?'Você não tem atendimentos em curso.':'Nenhuma solicitação nesta fila.'
+ return `<section class="card rows"><div class="flex sp pad"><h2>${home?'Fila de atendimento':label+' ('+list.length+')'}</h2>${home?'<button class="plain" onclick="go(1)">Ver todos '+icon('arrow')+'</button>':'<small>Atualizado às '+time(at)+'</small>'}</div>
+ <div class="row head"><div>Apto.</div><div>Solicitação</div><div>Status</div><div>Responsável</div><div>${page===4?'Atraso':'Prazo / entrega'}</div></div>
+ ${limited.map(t=>`<button class="row ${overdue(t,at)?'over':''}" onclick="detail(${t.id})">
+ <div><b>${esc(t.room)}</b><small>#${t.id}</small></div>
+ <div><b>${items(t)}</b><small>${t.urgent?'<b class="late">Alta · </b>':''}${day(t.created)===day(at)?time(t.created):stamp(t.created)} · ${t.guest?'Hóspede':'Recepção'}</small>${t.returns?'<small>Reaberturas · '+t.returns+'</small>':''}</div>
+ <div>${pill(t)}</div><div>${t.owner?nameOf(t.owner):t.state===0?'Recepção':t.state===1?'Sem responsável':'—'}</div>
+ <div>${dueLabel(t,at)}${t.eta&&t.state<3?'<small>Previsão '+time(t.eta)+'</small>':''}</div>${icon('arrow')}</button>`).join('')||'<div class="empty">'+empty+'</div>'}
+ ${list.length>limited.length&&!home?'<button class="plain" style="margin:auto" onclick="sliceSize+=50;updateTable()">Mostrar mais · '+(list.length-limited.length)+' restantes</button>':''}</section>`
+}
+function queue(at=now()){
+ const term=normalize(search)
+ return rows.filter(t=>{
+   if(page===4&&!overdue(t,at)||page===5&&!currentUser(t))return false
+   const match=filter==='all'||filter==='active'&&t.state<4||filter==='open'&&t.state<3||filter==='near'&&near(t,at)||filter==='late'&&overdue(t,at)||filter==='mine'&&currentUser(t)||filter==='critical'&&overdue(t,at)&&overTime(t,at)>=900000||String(t.state)===filter
+   if(!match||who&&who!==t.owner||priority&&priority!==(t.urgent?'high':'normal'))return false
+   if(!term)return true
+   if(term.startsWith('#'))return '#'+t.id===term
+   return normalize([t.room,items(t),t.note].join(' ')).includes(term)
+ }).sort((a,b)=>page===4?deadline(a)-deadline(b)||Number(b.urgent)-Number(a.urgent)||a.id-b.id:
+ (Number(a.state>=3)-Number(b.state>=3))||(a.state>=3?b.id-a.id:Number(overdue(b,at))-Number(overdue(a,at))||Number(b.urgent)-Number(a.urgent)||deadline(a)-deadline(b)||a.id-b.id))
+}
+function summaryBar(at){
+ const all=rows.filter(t=>overdue(t,at)),longest=all.reduce((n,t)=>Math.max(n,overTime(t,at)),0)
+ if(page===4)return '<div class="grid">'+metric('clock','Maior atraso',longest?duration(longest):'—','Fila completa','#be4629')+
+ metric('target','15 min ou mais',all.filter(t=>overTime(t,at)>=900000).length,'Além do prazo','#b26316')+
+ metric('list','Sem responsável',all.filter(t=>t.state===1).length,'Disponíveis para aceite','#2369ae')+
+ metric('guest','Em atendimento',all.filter(t=>t.state===2).length,'Com responsável','#6556a7')+'</div>'
+ return ''
+}
+function updateTable(reset=false){
+ if(reset)sliceSize=50
+ const at=now()
+ if($('backlog'))$('backlog').innerHTML=summaryBar(at)
+ $('results').innerHTML=table(queue(at),false,at)
+}
+const person=v=>opt('','Toda a equipe',v)+staff.filter(a=>['cam','sg'].includes(a.role)||rows.some(t=>t.owner===a.id)).map(a=>opt(a.id,a.name+(a.enabled===0?' (inativo)':''),v)).join('')
+function setSearch(text){search=text;updateTable(true)}
+function filterStage(v){
+ if(page===1&&v==='late')return go(4)
+ if(page===1&&v==='mine')return go(5)
+ filter=v;updateTable(true)
+}
+function listing(view,add){
+ const latePage=page===4,mine=page===5
+ const choices=latePage?[['active','Todas as etapas'],['critical','Atraso ≥ 15 min']]:mine?[['active','Todos os meus'],['late','Em atraso'],['near','Vencem em até 5 min']]:
+ [['active','Pendentes'],['open','Aguardando entrega'],['near','Vencem em até 5 min'],['late','Em atraso'],...(!reception(u)?[['mine','Meus atendimentos']]:[]),['all','Todos os registros']]
+ if(!mine)states.forEach((s,i)=>{
+   if(latePage&&i>2||!reception(u)&&!i||u.role==='cam'&&i>2)return
+   choices.push([i,s])
+ })
+ view.innerHTML=title(latePage?'Em atraso':mine?'Meus chamados':'Solicitações',latePage?'Pedidos ainda sem entrega, do maior para o menor atraso. A previsão revisada não altera a meta original.':mine?'Atendimentos sob sua responsabilidade.':'Atrasados primeiro, depois prioridade e horário limite.',page===1?add:'')+
+ `<div id="backlog"></div><div class="filters"><input placeholder="Apartamento, item, observação ou #ID" aria-label="Buscar" oninput="setSearch(this.value)" value="${esc(search)}">
+ <select aria-label="Etapa" onchange="filterStage(this.value)">${choices.map(x=>opt(...x,filter)).join('')}</select>
+ ${mine?'':'<select id="ownerFilter" aria-label="Responsável" onchange="who=this.value;updateTable(true)">'+person(who)+'</select>'}
+ <select aria-label="Prioridade" onchange="priority=this.value;updateTable(true)">${opt('','Prioridades',priority)+opt('high','Alta',priority)+opt('normal','Normal',priority)}</select>
+ <button onclick="go(${page})">Limpar filtros</button></div><div id="results"></div>`
+ updateTable()
+}
+function overview(at){
+ const n=rows.filter(t=>overdue(t,at)).length,next=rows.filter(t=>near(t,at)).length
+ const action=(p,f,k,label,v,c)=>`<button class="shortcut ${c}" onclick="go(${p},'${f}')">${icon(k)}<span>${label}</span><strong>${v}</strong>${icon('arrow')}</button>`
+ return '<div class="shortcuts">'+action(4,'active','clock','Em atraso',n,n?'red':'')+action(1,'near','target','Vencem em até 5 min',next,next?'amber':'')+
+ (reception(u)?action(1,'0','guest','Para validar',rows.filter(t=>t.state===0).length,'')+action(1,'3','ok','Para fechar',rows.filter(t=>t.state===3).length,''):
+ action(1,'1','list','Disponíveis',rows.filter(t=>t.state===1).length,'')+action(5,'active','guest','Meus chamados',rows.filter(currentUser).length,''))+'</div>'
+}
 function render(){
  lastRender=Date.now()
- const view=$('view'),today=rows.filter(t=>day(t.created)===day(now())),add=reception(u)?'<button class="primary" onclick="newTicket()">'+icon('plus')+'Nova solicitação</button>':''
- if(page===0)view.innerHTML=title('Visão geral',new Date(now()).toLocaleDateString('pt-BR',{...zone,weekday:'long',day:'numeric',month:'long',year:'numeric'}),add)+(u.role==='cam'?'<p class="notice">Apenas chamados disponíveis e em atendimento. Consulte a fila para aceitar um pedido.</p>':metrics(today,false)+charts(today))+table(queue().slice(0,6),true)
- if(page===1){view.innerHTML=title('Solicitações','Prioridade alta primeiro, depois os pedidos mais antigos.',add)+`<div class="filters"><input placeholder="Buscar apartamento, item ou #ID" aria-label="Buscar" oninput="search=this.value;updateTable()" value="${esc(search)}"><select aria-label="Etapa" onchange="filter=this.value;updateTable()">${[['active','Pendentes'],['mine','Meus atendimentos'],['late','Em atraso'],['all','Todos'],...states.map((s,i)=>[i,s])].filter(([v])=>u.role!=='cam'||['active','mine','late','all',1,2].includes(v)).map(x=>opt(...x,filter)).join('')}</select><select aria-label="Responsável" onchange="who=this.value;updateTable()">${person(who)}</select></div><div id="results"></div>`;updateTable()}
+ const at=now(),view=$('view'),dateKey=day(at),today=page===0?rows.filter(t=>day(t.created)===dateKey):[],add=reception(u)?'<button class="primary" onclick="newTicket()">'+icon('plus')+'Nova solicitação</button>':''
+ if(page===0)view.innerHTML=title('Visão geral',new Date(at).toLocaleDateString('pt-BR',{...zone,weekday:'long',day:'numeric',month:'long',year:'numeric'}),add)+overview(at)+(u.role==='cam'?'':metrics(today,false)+charts(today))+table(queue(at),true,at)
+ if([1,4,5].includes(page))listing(view,add)
  if(page===2&&supervisor(u))report()
  if(page===3&&u.role==='admin')accounts()
 }
-const sample=()=>rows.filter(t=>day(t.created)>=from&&day(t.created)<=until&&(!scope||scope===t.owner))
+const sample=()=>rows.filter(t=>{const date=day(t.created);return date>=from&&date<=until&&(!scope||scope===t.owner)})
 function rank(a,fn){
  const m=new Map
  a.forEach(t=>fn(t).forEach(([k,v])=>m.set(k,(m.get(k)||0)+v)))
@@ -122,15 +290,17 @@ function rank(a,fn){
 }
 function report(){
  const a=sample(),d=a.filter(t=>t.done),dur=d.map(t=>t.done-t.created).sort((x,y)=>x-y)
- $('view').innerHTML=title('Relatórios','Por data de abertura · Horário de Brasília','<div class="flex"><button onclick="window.print()">Imprimir</button><button class="primary" onclick="csv()">Exportar CSV</button></div>')+`<div class="filters"><label>De<input type="date" value="${from}" onchange="from=this.value;report()"></label><label>Até<input type="date" value="${until}" onchange="until=this.value;report()"></label><label>Responsável<select onchange="scope=this.value;report()">${person(scope)}</select></label></div>`+(from>until?'<p>Revise o período selecionado.</p>':metrics(a,true)+charts(a)+`<div class="charts"><div class="card stack"><h2>Tempos e qualidade</h2>${[['Validação da recepção',avg(a.filter(t=>t.guest&&t.released).map(t=>t.released-t.created))],['Liberação até aceite ou atribuição',avg(a.filter(t=>t.accepted).map(t=>t.accepted-(t.requeued||t.released)))],['Execução média',avg(d.map(t=>t.done-t.accepted))],['Entrega até fechamento',avg(d.filter(t=>t.closed).map(t=>t.closed-t.done))],['90% das entregas em até',dur.length?Math.ceil(dur[Math.ceil(dur.length*.9)-1]/60000)+' min':'—'],['Reaberturas',a.reduce((v,t)=>v+(t.returns||0),0)],['Pendentes fora do prazo',a.filter(t=>t.state<3&&late(t)).length]].map(([k,v])=>'<div class="flex sp">'+k+'<b>'+v+'</b></div>').join('')}</div><div class="card"><h2>Itens solicitados</h2><br>${rank(a.filter(t=>t.state!==5),t=>t.items.map(i=>[i.item,i.qty]))}</div><div class="card stack"><h2>Entregas por responsável</h2>${[...new Set(d.map(t=>t.owner))].map(id=>{const l=d.filter(t=>t.owner===id);return '<div class="flex sp">'+nameOf(id)+'<b>'+l.length+' · '+avg(l.map(t=>t.done-t.created))+'</b></div>'}).join('')||'Sem entregas'}</div><div class="card"><h2>Apartamentos com mais pedidos</h2><br>${rank(a.filter(t=>t.state!==5),t=>[['Apto. '+t.room,1]])}</div></div><p class="muted">O prazo começa no pedido e inclui a validação. Entregues inclui fechados. Atribuições contam como aceite. Uma reabertura mantém o horário inicial. Cancelados entram apenas nos volumes, status e etapas já percorridas.</p>`)
+ $('view').innerHTML=title('Relatórios','Aberturas · '+esc(from.split('-').reverse().join('/'))+' a '+esc(until.split('-').reverse().join('/'))+' · '+(scope?nameOf(scope):'Toda a equipe')+' · Brasília','<div class="flex"><button onclick="window.print()">Imprimir</button><button class="primary" onclick="csv()">Exportar CSV</button></div>')+`<div class="filters"><label>De<input type="date" value="${from}" onchange="from=this.value;report()"></label><label>Até<input type="date" value="${until}" onchange="until=this.value;report()"></label><label>Responsável<select onchange="scope=this.value;report()">${person(scope)}</select></label></div>`+(!from||!until||from>until?'<p>Revise o período selecionado.</p>':metrics(a,true)+charts(a)+`<div class="charts"><div class="card stack"><h2>Tempos e qualidade</h2>${[['Validação da recepção',avg(a.filter(t=>t.guest&&t.released).map(t=>t.released-t.created))],['Liberação até aceite ou atribuição',avg(a.filter(t=>t.accepted).map(t=>t.accepted-(t.requeued||t.released)))],['Execução média',avg(d.map(t=>t.done-t.accepted))],['Entrega até fechamento',avg(d.filter(t=>t.closed).map(t=>t.closed-t.done))],['90% das entregas em até',dur.length?Math.ceil(dur[Math.ceil(dur.length*.9)-1]/60000)+' min':'—'],['Reaberturas',a.reduce((v,t)=>v+(t.returns||0),0)],['Pendentes fora do prazo',a.filter(t=>overdue(t)).length],['Entregas atrasadas',d.filter(late).length],['Atraso médio das entregas tardias',avg(d.filter(late).map(t=>t.done-deadline(t)))],['Aguardando fechamento',a.filter(t=>t.state===3).length]].map(([k,v])=>'<div class="flex sp">'+k+'<b>'+v+'</b></div>').join('')}</div><div class="card"><h2>Itens solicitados</h2><br>${rank(a.filter(t=>t.state!==5),t=>t.items.map(i=>[i.item,i.qty]))}</div><div class="card stack"><h2>Entregas por responsável</h2>${[...new Set(d.map(t=>t.owner))].map(id=>{const l=d.filter(t=>t.owner===id);return '<div class="flex sp">'+nameOf(id)+'<b>'+l.length+' · '+avg(l.map(t=>t.done-t.created))+'</b></div>'}).join('')||'Sem entregas'}</div><div class="card"><h2>Apartamentos com mais pedidos</h2><br>${rank(a.filter(t=>t.state!==5),t=>[['Apto. '+t.room,1]])}</div></div><p class="muted">O prazo começa no pedido e inclui a validação. Entregues inclui fechados. Atribuições contam como aceite. Uma reabertura mantém o horário inicial. Cancelados entram apenas nos volumes, status e etapas já percorridas.</p>`)
 }
 function csv(){
+ if(!from||!until||from>until){toast('Revise o período antes de exportar.');return}
  const diff=(a,b)=>a&&b?((a-b)/60000).toFixed(2).replace('.',','):''
- const lines=[['ID','Apartamento','Itens','Origem','Prioridade','Status','Responsável','Finalizou','Pedido','Liberação','Aceite','Entrega','Fechamento ou cancelamento','Validação min','Espera min','Execução min','Total min','Meta min','No prazo','Reaberturas'],...sample().map(t=>[t.id,t.room,items(t),t.guest?'Hóspede':'Recepção',t.urgent?'Alta':'Normal',states[t.state],nameOf(t.owner),nameOf(t.finisher),...[t.created,t.released,t.accepted,t.done,t.closed].map(stamp),t.guest?diff(t.released,t.created):'',diff(t.accepted,t.requeued||t.released),diff(t.done,t.accepted),diff(t.done,t.created),t.goal,t.done?late(t)?'Não':'Sim':'',t.returns||0])]
+ const at=now()
+ const lines=[['ID','Apartamento','Itens','Origem','Prioridade','Status','Responsável','Finalizou','Pedido','Liberação','Aceite','Entrega','Fechamento ou cancelamento','Validação min','Espera min','Execução min','Total min','Meta min','No prazo','Reaberturas','Prazo original','Última previsão','Atraso em aberto (min)','Atraso na entrega (min)'],...sample().map(t=>[t.id,t.room,items(t),t.guest?'Hóspede':'Recepção',t.urgent?'Alta':'Normal',states[t.state],rawName(t.owner),rawName(t.finisher),...[t.created,t.released,t.accepted,t.done,t.closed].map(stamp),t.guest?diff(t.released,t.created):'',diff(t.accepted,t.requeued||t.released),diff(t.done,t.accepted),diff(t.done,t.created),t.goal,t.done?late(t)?'Não':'Sim':'',t.returns||0,stamp(deadline(t)),stamp(t.eta||deadline(t)),overdue(t,at)?diff(at,deadline(t)):'',t.done&&late(t)?diff(t.done,deadline(t)):''])]
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(l=>l.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n')],{type:'text/csv'}));link.download='Dobra-'+from+'-'+until+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 function requestForm(g){
- return `<form onsubmit="submitRequest(event,${g})"><input type="hidden" name="key" value="${key()}"><div class="pair">${g?'<label>Seu nome<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>':''}<label>Apartamento<input name="room" required inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="Ex. 304"></label></div>
+ return `<form onsubmit="submitRequest(event,${g})"><input type="hidden" name="key" value="${key()}"><div class="pair">${g?'<label>Seu nome<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>':''}<label>Apartamento<input name="room" autocomplete="off" required inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="Ex. 304"></label></div>
  <div><h3>O que você precisa?</h3><small>Escolha a quantidade de cada item.</small><div class="pair items">${Object.keys(catalog).map((k,i)=>'<label class="item">'+k+'<select name="q'+i+'">'+Array.from({length:i===8||i===9||i===10?2:11},(_,q)=>opt(q,q||'–',0)).join('')+'</select></label>').join('')}</div></div>
  <label>Observações<textarea name="note" maxlength="300" placeholder="Para Outros, descreva o pedido."></textarea></label>${g?'<small>A recepção confirmará os dados da hospedagem antes de encaminhar o pedido. Para urgências, ligue para a recepção.</small>':'<label><input type="checkbox" name="urgent"> Prioridade alta</label>'}
  <div class="err" role="alert"></div><button class="primary">Enviar solicitação</button></form>`
@@ -188,12 +358,14 @@ async function submitRequest(e,g){
  }catch(err){f.querySelector('.err').textContent=err.message;button.disabled=false}
 }
 function detail(id){
- const t=rows.find(x=>x.id===id);if(!t){modal.close();return}
+ const t=rows.find(x=>x.id===id);if(!t){modal.close();toast('O chamado saiu da sua fila.');return}
  selected=t
  const r=reception(u),s=u.role==='sg',mine=t.owner===u.id,k=t.state
- const btn=(a,l,c='')=>'<button class="'+c+'" onclick="act(\''+a+'\')">'+l+'</button>'
+ const btn=(a,l,c='')=>'<button data-ticket class="'+c+'" onclick="act(\''+a+'\')">'+l+'</button>'
  const same=rows.filter(x=>x.id!==id&&x.room===t.room&&x.state<3).length
- show('Apto. '+t.room+' · #'+id,`<div class="flex sp">${pill(t)}<b class="${late(t)?'late':''}">${mins((t.done||t.closed||now())-t.created)} min · Meta ${t.goal} min</b></div>
+ show('Apto. '+t.room+' · #'+id,`<div hidden class="notice expired" id="stale">O chamado foi atualizado por outra pessoa. <button onclick="detail(${id})">Recarregar chamado</button></div>
+ ${t.state<3?'<div class="notice" id="liveDue">'+dueLabel(t,now())+'</div>':''}
+ <div class="flex sp">${pill(t)}<b class="${late(t)?'late':''}">${mins((t.done||t.closed||now())-t.created)} min · Meta ${t.goal} min</b></div>
  <div class="summary"><h2>${items(t)}</h2><p>${esc(t.note)}</p><br>Responsável · ${nameOf(t.owner)}<small>${stamp(t.created)} · ${t.guest?'Hóspede '+esc(t.guestName):'Recepção'} · Prioridade ${t.urgent?'alta':'normal'}</small></div>
  ${same?'<div class="notice">Há mais '+same+' pedido(s) em aberto para este apartamento. Confira possíveis duplicidades.</div>':''}
  ${r&&k===0?'<label class="notice"><input type="checkbox" id="verified"> Conferi o nome e o apartamento no sistema de hospedagem.</label>':''}
@@ -208,17 +380,24 @@ function detail(id){
  ${(r||s)&&k<3?btn('priority',t.urgent?'Normalizar prioridade':'Elevar prioridade'):''}
  ${r&&k<3?btn('cancel','Cancelar pedido','danger'):''}</div>
  ${s&&[1,2].includes(k)?'<div class="flex wrap"><select id="dest" aria-label="Camareira">'+opt('','Selecionar camareira')+staff.filter(a=>a.role==='cam'&&a.enabled&&a.id!==t.owner).map(a=>opt(a.id,a.name+' · '+rows.filter(x=>x.state===2&&x.owner===a.id).length+' em curso')).join('')+'</select>'+btn('assign',k===1?'Atribuir':'Reatribuir')+'</div>':''}
- ${k<3&&(r||mine||s)?'<div class="notice">Previsão atual · '+stamp(t.eta||t.created+t.goal*60000)+'<div class="flex wrap"><label>Minutos a partir de agora<input id="minutes" type="number" min="1" max="180" value="15"></label>'+btn('eta','Atualizar previsão')+'</div></div>':''}
+ ${k<3&&(r||mine||s)?'<div class="notice">Previsão atual · '+stamp(t.eta||t.created+t.goal*60000)+'<div class="flex wrap"><label>Minutos a partir de agora<input id="minutes" required type="number" min="1" max="180" value="15"></label>'+btn('eta','Atualizar previsão')+'</div></div>':''}
  <h3>Histórico</h3>${[...t.events].reverse().map(e=>'<div class="event"><b>'+esc(e.by)+'</b> · '+esc(e.text)+'<small>'+stamp(e.at)+'</small></div>').join('')}`)
 }
 async function act(action){
+ if(busyTicket)return
  const t=selected
+ if(action==='eta'&&!$('minutes').reportValidity())return
  if(action==='validate'&&!$('verified').checked){$('error').textContent='Confirme a conferência da hospedagem.';return}
  if(action==='assign'&&!$('dest').value){$('error').textContent='Selecione uma camareira.';return}
  if(['cancel','reopen'].includes(action)&&!$('note').value.trim()){$('error').textContent='Informe o motivo na nota interna.';return}
  if(['cancel','reopen'].includes(action)&&!confirm('Confirmar esta alteração?'))return
- try{await api('action',{action,minutes:Number($('minutes')?.value),verified:!!$('verified')?.checked,id:t.id,rev:t.rev,to:$('dest')?.value,note:$('note')?.value});modal.close();await refresh();toast('Chamado #'+t.id+' atualizado.')}
- catch(e){await refresh();if(rows.find(x=>x.id===t.id)?.rev!==t.rev){modal.close();toast('O chamado mudou. Confira a fila atualizada.')}else $('error').textContent=e.message}
+ busyTicket=true
+ try{await api('action',{action,minutes:Number($('minutes')?.value),verified:!!$('verified')?.checked,id:t.id,rev:t.rev,to:$('dest')?.value,note:$('note')?.value});if(selected===t&&$('stale'))modal.close();await refresh();toast('Chamado #'+t.id+' atualizado.')}
+ catch(e){
+  await refresh()
+  if(!modal.open||selected!==t||!$('error'))return
+  $('error').textContent=rows.find(x=>x.id===t.id)?.rev!==t.rev?'O chamado mudou. Copie sua nota antes de recarregar.':e.message
+ }finally{busyTicket=false}
 }
 document.addEventListener('click',e=>{
  const sidebar=document.querySelector('aside.show')
@@ -226,6 +405,6 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('aside')?.classList.remove('show')})
 if(demo)login();else refresh(true)
-setInterval(()=>{if(u&&!guestMode)refresh()},5000)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&u&&!guestMode)refresh()})
+setInterval(()=>{if(u&&!guestMode)refresh(false,true)},5000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&u&&!guestMode)refresh(false,true)})
 </script></html>
