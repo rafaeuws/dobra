@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: dobra-governanca
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false

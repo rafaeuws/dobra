@@ -1,0 +1,98 @@
+# Dobra 2.0 | Governança hoteleira
+
+Aplicação web para um hotel. O GitHub guarda o código, o Render executa a aplicação Node.js 24 e o Neon mantém os dados em PostgreSQL. O funcionário entra pela raiz do domínio. A página pública é /hospede. O horário é o de Brasília.
+
+## 1. GitHub
+
+Crie um repositório vazio. Extraia o ZIP e envie o conteúdo da pasta, inclusive .github e .gitignore. Na raiz devem aparecer render.yaml e package.json. Nunca envie senhas, arquivos .env, a URL do banco ou as prévias pessoais. Se preferir usar Git, execute na pasta extraída, substituindo o endereço do repositório.
+
+~~~sh
+git init -b main
+git add .
+git status
+git commit -m "Dobra com Render e Neon"
+git remote add origin https://github.com/SEU-USUARIO/dobra.git
+git push -u origin main
+~~~
+
+Verifique a aba Actions. O fluxo inclui PostgreSQL 16 descartável, sessões independentes, disputa de aceite e um teste visual no Chromium com contas fictícias. A publicação via Blueprint não exige que o teste termine. Confira o resultado antes de liberar aos hóspedes.
+
+## 2. Neon
+
+1. Crie um projeto em [Neon](https://console.neon.tech). Use um banco novo, exclusivo do Dobra. Escolha uma região próxima do serviço Render.
+2. Em **Connect**, selecione banco e usuário com permissão para criar tabelas. Copie a conexão PostgreSQL completa, incluindo a senha. Pode usar a opção pooled.
+3. Guarde o valor apenas no painel do Render. O servidor configura TLS para conexão externa e executa schema.sql automaticamente. Não é necessário colar SQL no painel. O deploy inicia uma instalação vazia. Se já usou o Dobra anterior, preserve o SQLite original antes de qualquer migração. Este pacote não importa dados da primeira versão.
+
+## 3. Render
+
+No [Render](https://dashboard.render.com), selecione **New → Blueprint**, conecte o repositório e confira o serviço. O render.yaml usa o plano gratuito para avaliação. Confira a disponibilidade do plano e os custos no painel. Para operação contínua, escolha um plano adequado ao uso 24 horas e verifique os limites do banco.
+
+| Variável | Valor |
+| --- | --- |
+| DATABASE_URL | Conexão completa fornecida pelo Neon |
+| ADMIN_INITIAL_PASSWORD | Senha inicial de admin informada pelo responsável, mínimo de 8 caracteres |
+
+Aplique o Blueprint. Se já existir um serviço, configure esses dois valores manualmente em Environment. Para configuração manual, escolha Web Service, Node, NODE_ENV=production, Node 24, build com `npm install --omit=dev && npm run build`, início com `npm start` e verificação em /healthz. O processo escuta 0.0.0.0 na porta enviada pelo Render.
+
+Aguarde o serviço ficar ativo. Abra o endereço HTTPS do painel. O caminho /healthz indica que o processo iniciou. Confira também se consegue entrar e abrir a fila para validar a conexão ao banco.
+
+- **Equipe** — https://SEU-SERVICO.onrender.com/
+- **Hóspedes** — https://SEU-SERVICO.onrender.com/hospede
+
+Substitua o domínio pelo atribuído no painel. Use exclusivamente o segundo endereço em QR Codes nos apartamentos. Não ative GitHub Pages para servir este projeto. Não publique a demonstração local para hóspedes.
+
+## 4. Primeiro acesso
+
+Entre com **admin** e a senha definida no Render. Em **Trocar senha**, defina uma nova senha exclusiva de 12 a 128 caracteres e entre novamente. Remova ADMIN_INITIAL_PASSWORD do ambiente após verificar o novo acesso. A conta é criada apenas quando ausente. Alterar a variável não sobrescreve uma senha existente. Guarde a senha do administrador em local protegido.
+
+Abra **Funcionários → Cadastrar funcionário**. Preencha nome, login único, tipo e senha inicial de pelo menos 12 caracteres. Entregue as credenciais individualmente e oriente a pessoa a alterar a senha. Em **Editar** é possível mudar o nome, trocar o perfil, redefinir a senha e desativar ou reativar o acesso. A edição encerra as sessões da pessoa. Para desativar ou transferir alguém de setor, reatribua antes seus serviços em curso. O sistema preserva o histórico.
+
+| Tipo | Permissões |
+| --- | --- |
+| Administrador | Cadastros, acesso da supervisão da recepção, relatórios e previsão |
+| Recepção | Criar, validar no PMS, comentar, priorizar, atualizar previsão, fechar, cancelar e reabrir |
+| Supervisão da recepção | Recepção e relatórios |
+| Camareira | Aceitar chamado livre, comentar, atualizar previsão e concluir os próprios |
+| Supervisão da governança | Aceitar, atribuir, redistribuir, comentar, priorizar, ajustar previsão, finalizar e consultar relatórios |
+
+A conta admin é única. Ações de governança, como atribuir e finalizar, são executadas com as contas nominais desse setor. O log de alterações cadastrais fica em personnel_log. As sessões expiram em 12 horas.
+
+## 5. Atendimento ao hóspede
+
+A tela pública inicia com boas-vindas. **Fazer solicitação** abre nome, apartamento, itens, quantidades e observações. Em Outros é obrigatório detalhar. O hóspede recebe um protocolo e acompanha as etapas na mesma aba. A recepção deve conferir nome e apartamento no sistema do hotel antes de liberar. A validação é manual.
+
+O acompanhamento consulta o servidor a cada cinco segundos e guarda uma chave aleatória na sessão da aba. Não há consulta pública por apartamento ou protocolo. A chave expira em 48 horas e não é incluída no endereço. Em dispositivo compartilhado, encerre a consulta ao terminar. Ao fechar a aba ou perder a chave, consulte a recepção com o protocolo. O visitante não recebe dados cadastrais, comentários internos ou sobrenomes.
+
+O aceite exibe hora e primeiro nome. Uma atribuição pela supervisora reserva o serviço e identifica a responsável atual. A tela também indica reatribuições. A estimativa inicial soma ao horário do pedido o maior prazo dos itens. A equipe pode selecionar o chamado e atualizar os minutos restantes. O painel mantém a meta original para medir atrasos inclusive após alterações de previsão.
+
+| Pedido | Meta inicial |
+| --- | --- |
+| Papel higiênico | 10 min |
+| Shampoo, condicionador, sabonete, toalha, travesseiro | 15 min |
+| Lençol, cobertor, outros | 20 min |
+| Apartamento sujo | 30 min e prioridade alta |
+| Arrumação | 40 min |
+
+Edite catalog em rules.js e publique novamente para ajustar metas dos próximos pedidos. Os avisos funcionam com a aplicação aberta e dependem do navegador. Não há envio de push com a aplicação encerrada.
+
+## 6. Relatórios e operação
+
+O painel agrega por data de abertura, com pendências anteriores na fila. A governança recebe apenas pedidos liberados. Os relatórios incluem tempo médio do pedido à entrega, espera até aceite ou atribuição, execução, fechamento, percentil 90, metas, volumes por faixa de horário, responsável, itens, apartamentos e reaberturas. O filtro por pessoa usa a responsável atual ou a última. Reaberturas preservam o horário inicial. Há CSV e impressão. Compare resultados considerando andares, ocupação e tipo de trabalho.
+
+Antes do uso, teste com dois celulares e a recepção. Envie uma solicitação, valide, tente aceitar simultaneamente, confira o nome e a previsão, atualize o prazo, finalize e feche. Revise retenção de dados, cópias e restauração do banco com o responsável pelo Neon. A versão é para uma unidade, com histórico carregado integralmente em mudanças. Em operações grandes, valide volume e latência. Limites internos de tentativas usam login e endereço do par TCP, que pode ser compartilhado no proxy. Monitore o uso do plano, principalmente ao manter telas abertas.
+
+## 7. Desenvolvimento e testes
+
+Use Node 24. Na raiz, execute `npm install` e `npm test`. O padrão local usa SQLite temporário, sem ler a variável DATABASE_URL de produção nos testes. TEST_DATABASE_URL deve apontar somente para banco descartável vazio. O CI já configura esse banco. Para o roteiro visual:
+
+~~~sh
+python -m pip install playwright
+python -m playwright install chromium
+python browser_test.py
+~~~
+
+Para rodar o servidor em desenvolvimento, configure DATABASE_URL para um banco Neon separado e ADMIN_INITIAL_PASSWORD no ambiente, rode `npm run build` e `npm start`. Sem DATABASE_URL o servidor de produção recusa inicializar. Em desenvolvimento local também é possível definir DATA_DIR para uma pasta nova de SQLite, sem DATABASE_URL e com HOST=127.0.0.1.
+
+O arquivo hospede.html é gerado por build.js a partir do formulário comum, do catálogo e de guest.js. Execute novamente o build ao alterar a interface. O comando `npm run demo` gera duas prévias offline com dados fictícios e senha de exemplo independente. Nunca use informações reais nesses arquivos.
+
+Referências técnicas: [Render Blueprint](https://render.com/docs/blueprint-spec), [Render Web Services](https://render.com/docs/web-services), [Neon com Node.js](https://neon.com/docs/guides/node).

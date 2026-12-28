@@ -1,0 +1,14 @@
+data/
+node_modules/
+*.db*
+*.sqlite*
+.env*
+*.log
+__pycache__/
+.DS_Store
+
+desktop.png
+mobile.png
+Dobra-Equipe.html
+Dobra-Hospede.html
+*.zip
