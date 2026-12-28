@@ -25,6 +25,7 @@ function change(u,t,b,staff,now=Date.now()){
  check(t&&t.rev===b.rev&&u.role!=='guest')
  const r=reception(u),s=u.role==='sg',active=t.state===2,mine=active&&t.owner===u.id,n=clean(b.note)
  check(r||t.released!=null)
+ check(u.role!=='cam'||b.action==='take','A camareira pode apenas aceitar pedidos disponíveis.')
  check(!b.note||typeof b.note==='string'&&b.note.length<=300,'Nota muito longa.')
  let action
  switch(b.action){

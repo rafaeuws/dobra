@@ -51,6 +51,36 @@ main>.page{width:100%;flex:1;margin:0 auto;padding-bottom:30px}
 .helpPeople .teamPerson{background:#f1f8f6;border-radius:12px;padding:16px;gap:5px}
 @media(max-width:740px){.teamCredits{flex-direction:column;align-items:flex-start;padding:18px 20px;gap:12px}}
 @media print{.teamCredits{display:none}}
+.maid{max-width:540px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;background:#f4f7f6;overflow-wrap:anywhere}
+.maidTop{position:sticky;top:0;z-index:1;padding:15px 18px;background:#103e3b;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.maidTop h1{font-size:22px;letter-spacing:-.6px;margin-top:2px}
+.maidTop small{color:#b8e6d9;font-size:14px}
+.maidTop button{flex-shrink:0;min-height:46px;color:#fff;background:#24544f;border-color:#4a736d}
+.maidList{padding:16px 14px 28px;flex:1}
+.maidList h2{display:flex;align-items:center;gap:9px;font-size:17px;margin:6px 1px 12px}
+.maidList h2 span{font-size:14px;border-radius:16px;background:#dbeee7;color:#145d50;padding:2px 10px}
+.maidList article{background:white;border:1px solid #dbe7e3;box-shadow:0 3px 9px #13393205;border-radius:18px;padding:17px;margin-bottom:13px}
+.maidList article.urgent{border-left:5px solid #d55e2b}
+.maidList .room{font-size:27px;font-weight:750;letter-spacing:-.6px;line-height:1.25}
+.maidList .clock{font-weight:500;font-size:14px;color:#48645f;text-align:right}
+.maidList ul{list-style:none;padding:0;display:grid;gap:6px;margin:14px 0 10px;font-size:18px;font-weight:600}
+.maidList li{display:flex;gap:10px;align-items:baseline}
+.maidList li b{font-size:15px;background:#eaf2ef;color:#17594e;padding:3px 8px;border-radius:8px}
+.maidList .memo{background:#fff6de;color:#614714;padding:10px 12px;border-radius:9px;margin:10px 0;white-space:pre-wrap;font-size:16px}
+.maidList .accept{width:100%;min-height:56px;border-radius:13px;font-size:19px;margin-top:14px;touch-action:manipulation}
+.maidList .own{background:#eef8f3;box-shadow:none}
+.maidList .flag{color:#ac3a15;font-weight:700;display:block;font-size:14px;margin-bottom:5px}
+.maidList .waiting{padding:24px 15px;text-align:center;color:#50665e;background:#fff;border:1px dashed #bdd5c9;border-radius:15px;margin-bottom:20px}
+.maidList .waiting svg{width:32px;height:32px;color:#087769;margin-bottom:8px}
+.maidList .waiting p{font-size:17px;font-weight:600}
+.maidList .waiting small{font-size:14px;margin-top:6px}
+.maidList .ownedTitle{margin-top:26px}
+.maidList .ack{color:#06614f;font-size:14px;display:flex;gap:7px;align-items:center;margin-top:12px}
+.maid .teamCredits{display:grid;justify-content:start;gap:9px;padding:17px 20px}
+.maid .teamPerson{display:flex;gap:4px 12px;flex-wrap:wrap}
+.maid .teamCredits button{min-height:44px;justify-self:start}
+.maidActions button{min-height:50px;font-size:16px}
+@media(max-width:355px){.maidList .room{font-size:23px}.maidTop{padding:12px}.maidTop h1{font-size:19px}}
 </style>
 <div id="offline" role="alert"></div><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
@@ -93,11 +123,11 @@ function alerts(){
 }
 function syncCounters(){
  const at=now(),current=alerts()
- const id=t=>t.id+'-'+t.state+'-'+t.owner+'-'+(overdue(t,at)?'late':'ok')
- const fresh=current.filter(t=>known&&!known.has(id(t)))
+ const id=t=>t.id+'-'+t.state+'-'+t.owner+'-'+(u.role==='cam'?t.urgent:overdue(t,at)?'late':'ok')
+ const fresh=current.filter(t=>known&&!known.has(id(t))&&t.id!==accepting)
  known=new Set(current.map(id))
  if(fresh.length){
-  const msg=(overdue(fresh[0],at)?'Prazo ultrapassado':'Novo aviso')+' · Apto. '+fresh[0].room+(fresh.length>1?' e mais '+(fresh.length-1):'')
+  const msg=(u.role==='cam'?(fresh[0].state===2?'Pedido com você':'Novo pedido'):overdue(fresh[0],at)?'Prazo ultrapassado':'Novo aviso')+' · Apto. '+fresh[0].room+(fresh.length>1?' e mais '+(fresh.length-1):'')
   toast(msg)
   if(globalThis.Notification?.permission==='granted')try{new Notification('Dobra',{body:msg})}catch{}
  }
@@ -130,6 +160,7 @@ async function refresh(initial=false,automatic=false){
   const clockKey=Math.floor(at/60000)+'/'+rows.filter(t=>t.state<3).map(t=>[t.id,Math.ceil((deadline(t)-at)/60000),overdue(t,at),near(t,at),Math.floor(overTime(t,at)/60000)].join(':')).join(',')
   const changed=clockKey!==timeStampKey||!data.same||pendingUpdate
   timeStampKey=clockKey
+  if(u.role==='cam'){if(!initial)drawMaid();return}
   if(initial||!changed)return
   pendingUpdate=false
   if([1,4,5].includes(page)&&$('results')){
@@ -167,7 +198,71 @@ function openTeamHelp(){
  document.querySelector('aside.show')?.classList.remove('show')
  show('Suporte da equipe',`<p>Para falar com os criadores do sistema, selecione um dos e-mails abaixo.</p><div class="helpPeople">${contactLinks()}</div><small>Descreva o problema sem incluir senhas ou dados pessoais de hóspedes.</small>`)
 }
+let accepting=null
+function maidShell(){
+ app.innerHTML=`<div class="maid"><div class="maidTop"><div><small>Olá, ${esc(u.name.trim().split(/\s+/)[0])}</small><h1>Meus avisos</h1></div><button onclick="maidAccount()" aria-label="Minha conta">${icon('guest')} Conta</button></div>
+ <div class="maidList" id="maidList"></div>
+ ${teamContacts.length?'<footer class="teamCredits"><button onclick="openTeamHelp()">Suporte</button><span>Criado por</span>'+contactLinks()+'</footer>':''}</div>`
+ drawMaid()
+}
+function maidAccount(){
+ const allow=!demo&&globalThis.Notification&&Notification.permission==='default'
+ show('Minha conta',`<div class="stack maidActions"><div><h2>${esc(u.name)}</h2><small>Camareira</small></div>
+ ${allow?'<button onclick="allowMaidAlerts()">Ativar avisos no aparelho</button>':''}
+ ${teamContacts.length?'<button onclick="openTeamHelp()">Suporte</button>':''}
+ <button onclick="passwordForm()">Trocar senha</button>
+ <button class="danger" onclick="logout()">Sair da conta</button></div>`)
+}
+async function allowMaidAlerts(){
+ try{
+  const permission=await Notification.requestPermission()
+  modal.close()
+  toast(permission==='granted'?'Avisos ativados com o sistema aberto.':'Os avisos continuam disponíveis nesta tela.')
+ }catch{toast('Use os avisos desta tela.')}
+}
+function maidCard(t,own){
+ const target=t.eta||deadline(t),room=esc(t.room)
+ return `<article class="${own?'own ':''}${t.urgent?'urgent':''}" data-room="${room}">
+ ${t.urgent?'<span class="flag">Prioridade alta</span>':''}
+ <div class="flex sp wrap"><div class="room">Apto. ${room}</div><div class="clock">${target<now()?'<span class="late">Prazo vencido</span>':'Até '+time(target)}</div></div>
+ <ul>${t.items.map(i=>'<li><b>'+esc(i.qty)+'×</b>'+esc(i.item)+'</li>').join('')}</ul>
+ ${t.note?'<p class="memo">'+esc(t.note)+'</p>':''}
+ ${own?'<b class="ack">'+icon('ok')+'Com você</b>':`<button class="primary accept" aria-label="Aceitar pedido do apartamento ${room}" onclick="takeMobile(${t.id},${t.rev})" ${accepting!==null?'disabled':''}>${accepting===t.id?'Aceitando…':'Aceitar'}</button>`}
+ </article>`
+}
+function drawMaid(){
+ const root=$('maidList')
+ if(!root||u?.role!=='cam')return
+ const order=(a,b)=>Number(b.urgent)-Number(a.urgent)||(a.eta||deadline(a))-(b.eta||deadline(b))||a.id-b.id
+ const available=rows.filter(t=>t.state===1).sort(order)
+ const assigned=rows.filter(currentUser).sort(order)
+ const content=`<h2>${icon('bell')}Novos pedidos <span>${available.length}</span></h2>
+ ${available.length?available.map(t=>maidCard(t,false)).join(''):'<div class="waiting">'+icon('bell')+'<p>Nenhum pedido novo</p><small>Os próximos avisos aparecerão aqui.</small></div>'}
+ ${assigned.length?'<h2 class="ownedTitle">Com você <span>'+assigned.length+'</span></h2>'+assigned.map(t=>maidCard(t,true)).join(''):''}`
+ if(root.lastContent!==content){root.innerHTML=content;root.lastContent=content}
+}
+async function takeMobile(id,rev){
+ if(accepting!==null||u?.role!=='cam')return
+ const t=rows.find(v=>v.id===id&&v.state===1&&v.rev===rev)
+ if(!t){toast('Este pedido mudou. Confira os avisos.');return}
+ accepting=id;drawMaid()
+ const user=u.id
+ try{
+  await api('action',{id,rev,action:'take'})
+  if(u?.id!==user)return
+  await refresh()
+  if(u?.id!==user)return
+  toast('Apto. '+t.room+' · Pedido aceito.')
+ }catch(err){
+  if(u?.id!==user)return
+  await refresh()
+  if(u?.id!==user)return
+  const current=rows.find(v=>v.id===id)
+  toast(current&&currentUser(current)?'Pedido confirmado.':!current?'Este pedido já saiu da fila.':current.rev!==rev?'O pedido mudou. Confira os itens.':err.message)
+ }finally{accepting=null;drawMaid()}
+}
 function shell(){
+ if(u.role==='cam'){maidShell();return}
  const nav=(i,k,l)=>`<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(k)}${l}${[4,5].includes(i)?'<span class="count" id="navcount'+i+'">'+((i===4?rows.filter(t=>overdue(t)):rows.filter(currentUser)).length||'')+'</span>':''}</button>`
  app.innerHTML=`<aside><div class="flex sp">${brand}<button aria-label="Fechar menu" class="mobile plain" style="color:white" onclick="menu()">${icon('x')}</button></div><nav><div class="over">Operação</div>${nav(0,'home','Visão geral')}${nav(1,'list','Solicitações')}${!reception(u)?nav(5,'guest','Meus chamados'):''}${nav(4,'clock','Em atraso')}${supervisor(u)?nav(2,'graph','Relatórios'):''}${u.role==='admin'?nav(3,'guest','Funcionários'):''}<div class="over">Atendimento</div><button onclick="portal()">${icon('guest')}Área do hóspede</button>${teamContacts.length?'<button onclick="openTeamHelp()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1-1 2M12 17h.01"/></svg>Suporte</button>':''}</nav><footer><button class="plain" style="color:white" onclick="passwordForm()">Trocar senha</button><button class="plain" style="color:white" onclick="logout()">Sair da conta</button></footer></aside>
  <main><header><div class="flex"><button class="mobile" aria-label="Menu" onclick="menu()">${icon('menu')}</button><span class="desktop">${icon('hotel')}</span><b>${demo?'Hotel Aurora':'Governança'}</b></div><div class="flex"><button class="bell" aria-label="Avisos" id="badge" onclick="notifications()">${badge()}</button><div class="avatar desktop">${esc(u.name.split(' ').slice(0,2).map(x=>x[0]).join(''))}</div><div class="profile"><b>${esc(u.name)}</b><small>${roles[u.role]}</small></div></div></header><section class="page" id="view"></section>${teamContacts.length?'<footer class="teamCredits"><span>Criado por</span>'+contactLinks()+'</footer>':''}</main>`
@@ -204,6 +299,7 @@ const allowed=i=>[0,1,4].includes(i)||i===2&&supervisor(u)||i===3&&u.role==='adm
 const routePage=()=>{const i=routes.indexOf((location.hash||'').slice(1));return allowed(i)?i:supervisor(u)?0:1}
 let priority='',sliceSize=50,busyTicket=false
 function go(i,f='active',push=true){
+ if(u.role==='cam'){page=5;filter='active';search=who=priority='';maidShell();return}
  if(!allowed(i))return
  if(modal.open)modal.close()
  page=i;filter=f;search=who=priority='';sliceSize=50
@@ -395,6 +491,7 @@ async function submitRequest(e,g){
  }catch(err){f.querySelector('.err').textContent=err.message;button.disabled=false}
 }
 function detail(id){
+ if(u?.role==='cam')return
  const t=rows.find(x=>x.id===id);if(!t){modal.close();toast('O chamado saiu da sua fila.');return}
  selected=t
  const r=reception(u),s=u.role==='sg',mine=t.owner===u.id,k=t.state

@@ -12,7 +12,7 @@ function seed(){
  const worker=demoStaff[2+i%2]
  if(g&&state)change(demoStaff[1],t,{rev:t.rev,action:'validate',verified:true},demoStaff,at+60000)
  if(state>=2)change(worker,t,{rev:t.rev,action:'take'},demoStaff,at+120000)
- if(state>=3)change(worker,t,{rev:t.rev,action:'finish'},demoStaff,at+(5+i*7%16)*60000)
+ if(state>=3)change(demoStaff[0],t,{rev:t.rev,action:'finish'},demoStaff,at+(5+i*7%16)*60000)
  if(state===4)change(demoStaff[1],t,{rev:t.rev,action:'close'},demoStaff,t.done+90000)
  data.unshift(t)
  }
@@ -65,7 +65,7 @@ async function simulate(path,b){
   if(self)viewer=''
   return {}
  }
- if(path==='list')return {u:user,staff:demoStaff.filter(a=>a.enabled||user.role==='admin'),now:Date.now(),rows:structuredClone(data.filter(t=>reception(user)||t.released&&(supervisor(user)||[1,2].includes(t.state)))).map(t=>{if(!reception(user))delete t.guestName;return t})}
+ if(path==='list')return {u:user,staff:demoStaff.filter(a=>a.enabled||user.role==='admin'),now:Date.now(),rows:structuredClone(data.filter(t=>reception(user)||t.released&&(supervisor(user)||t.state===1||t.state===2&&t.owner===user.id))).map(t=>{if(!reception(user))delete t.guestName;return t})}
  if(path==='action'){change(user,data.find(t=>t.id===b.id),b,demoStaff);persist();return {}}
  const t=create(user,b,data[0].id+1)
  data.unshift(t);persist();return {id:t.id}

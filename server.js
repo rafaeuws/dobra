@@ -150,6 +150,14 @@ async function serve(req,res){
  if(url==='/list'){
   const version=digest(JSON.stringify([u,await read.one('SELECT v FROM changes WHERE id=1')]))
   if(b.version===version)return send({same:true,now:Date.now()})
+  if(u.role==='cam'){
+   const mine=await read.all("SELECT doc FROM tickets WHERE (doc->>'released') IS NOT NULL AND (CAST(doc->>'state' AS INTEGER)=1 OR (CAST(doc->>'state' AS INTEGER)=2 AND doc->>'owner'=?)) ORDER BY id DESC",u.id)
+   const rows=mine.map(({doc})=>{
+    const {id,room,items,note,urgent,goal,state,owner,created,eta,rev}=decode(doc)
+    return {id,room,items,note,urgent,goal,state,owner,created,eta,rev}
+   })
+   return send({u,staff:[],contacts,rows,now:Date.now(),version})
+  }
   const team=await staff(read,u.role==='admin')
   const where=reception(u)?'':" WHERE CAST(doc->>'state' AS INTEGER) BETWEEN 1 AND "+(supervisor(u)?5:2)+" AND (doc->>'released') IS NOT NULL"
   const rows=(await read.all('SELECT doc FROM tickets'+where+' ORDER BY id DESC')).map(({doc})=>{
@@ -179,7 +187,8 @@ async function serve(req,res){
   }
   check(url==='/action'&&Number.isInteger(b.id))
   const found=await q.one('SELECT doc FROM tickets WHERE id=?',b.id)
-  const t=change(u,decode(found?.doc||'null'),b,await staff(q))
+  const input=u.role==='cam'?{action:b.action,rev:b.rev}:b
+  const t=change(u,decode(found?.doc||'null'),input,b.action==='assign'?await staff(q):[])
   await q.all('UPDATE tickets SET doc=? WHERE id=?',JSON.stringify(t),t.id)
   await bump(q);return {id:t.id}
  })
