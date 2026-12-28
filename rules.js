@@ -7,7 +7,7 @@ const supervisor=u=>['admin','sg','sr'].includes(u.role)
 const clean=(v,n=300)=>typeof v==='string'&&v.trim().length<=n?v.trim():''
 function check(ok,msg='Operação não permitida ou chamado atualizado. Confira a fila.'){if(!ok)throw Error(msg)}
 function create(u,b,id,now=Date.now()){
- const guest=u.role==='guest',room=clean(b.room,5),guestName=guest?clean(b.name,80):''
+ const guest=u.role==='guest',room=clean(b.room,5),guestName=clean(b.name,80)
  check(guest||reception(u))
  check(/^\d{1,5}$/.test(room)&&Number(room)&&(!guest||guestName.length>=2),'Confira nome e apartamento.')
  check(Array.isArray(b.items)&&b.items.length&&b.items.length<=11,'Selecione pelo menos um item.')
@@ -25,7 +25,7 @@ function change(u,t,b,staff,now=Date.now()){
  check(t&&t.rev===b.rev&&u.role!=='guest')
  const r=reception(u),s=u.role==='sg',active=t.state===2,mine=active&&t.owner===u.id,n=clean(b.note)
  check(r||t.released!=null)
- check(u.role!=='cam'||b.action==='take','A camareira pode apenas aceitar pedidos disponíveis.')
+ check(u.role!=='cam'||b.action==='take'||(mine&&b.action==='finish'),'Apenas a responsável pode finalizar esta entrega.')
  check(!b.note||typeof b.note==='string'&&b.note.length<=300,'Nota muito longa.')
  let action
  switch(b.action){

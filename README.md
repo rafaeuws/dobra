@@ -8,7 +8,7 @@ Substitua os arquivos da atualização na raiz do mesmo repositório e publique 
 
 ## Camareira no celular
 
-Após o login, a camareira vê Novos pedidos e Com você. O botão Aceitar reserva o pedido. A atribuição direta pela supervisora aparece automaticamente em Com você. Avise a supervisão quando terminar o serviço. A supervisão da governança registra a entrega no sistema e a recepção fecha o chamado. A equipe precisa combinar esse aviso para evitar atrasos nos registros. O tempo de entrega é medido até a finalização pela supervisora. O menu Conta permite trocar a senha e sair. Mantenha a página aberta para receber avisos.
+Após o login, a camareira vê Novos pedidos e Com você. O botão Aceitar reserva o pedido. A atribuição direta pela supervisora aparece automaticamente em Com você. A fila disponível apresenta o primeiro nome. Depois do aceite ou da atribuição, a responsável vê o nome informado na íntegra. Ao concluir o serviço, toque em **Finalizar entrega** e em **Sim, finalizar**. A supervisora também pode finalizar. A recepção faz o fechamento administrativo. Para pedidos feitos pela recepção, o nome do hóspede é opcional. O menu Conta permite trocar a senha e sair. Mantenha a página aberta para receber avisos.
 
 ## Filas de operação
 
@@ -68,7 +68,7 @@ Abra **Funcionários → Cadastrar funcionário**. Preencha nome, login único, 
 | Administrador | Cadastros e promoção de administradores, acesso da supervisão da recepção, relatórios e previsão |
 | Recepção | Criar, validar no PMS, comentar, priorizar, atualizar previsão, fechar, cancelar e reabrir |
 | Supervisão da recepção | Recepção e relatórios |
-| Camareira | Receber avisos e aceitar pedidos disponíveis com um toque. Pedidos próprios e atribuídos ficam em Com você. |
+| Camareira | Receber avisos e aceitar pedidos disponíveis com um toque. Finalizar entregas próprias, inclusive as atribuídas pela supervisora. |
 | Supervisão da governança | Aceitar, atribuir, redistribuir, comentar, priorizar, ajustar previsão, finalizar e consultar relatórios |
 
 A conta principal admin é protegida. Outros administradores podem ser cadastrados ou promovidos em Funcionários. Use logins individuais. Ações de governança, como atribuir e finalizar, são executadas com as contas nominais desse setor. O log de alterações cadastrais fica em personnel_log. As sessões expiram em 12 horas.

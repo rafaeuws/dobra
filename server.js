@@ -153,8 +153,8 @@ async function serve(req,res){
   if(u.role==='cam'){
    const mine=await read.all("SELECT doc FROM tickets WHERE (doc->>'released') IS NOT NULL AND (CAST(doc->>'state' AS INTEGER)=1 OR (CAST(doc->>'state' AS INTEGER)=2 AND doc->>'owner'=?)) ORDER BY id DESC",u.id)
    const rows=mine.map(({doc})=>{
-    const {id,room,items,note,urgent,goal,state,owner,created,eta,rev}=decode(doc)
-    return {id,room,items,note,urgent,goal,state,owner,created,eta,rev}
+    const {id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName=''}=decode(doc)
+    return {id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName:state===1?guestName.trim().split(/\s+/)[0]:guestName}
    })
    return send({u,staff:[],contacts,rows,now:Date.now(),version})
   }

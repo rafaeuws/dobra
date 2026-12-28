@@ -81,6 +81,9 @@ main>.page{width:100%;flex:1;margin:0 auto;padding-bottom:30px}
 .maid .teamCredits button{min-height:44px;justify-self:start}
 .maidActions button{min-height:50px;font-size:16px}
 @media(max-width:355px){.maidList .room{font-size:23px}.maidTop{padding:12px}.maidTop h1{font-size:19px}}
+.maidList .guestLabel{display:flex;gap:8px;align-items:center;color:#284f4b;font-size:16px;margin:7px 0 4px;overflow-wrap:anywhere}
+.maidList .finish{width:100%;min-height:54px;margin-top:14px;color:#fff;background:#174b47;border-color:#174b47;font-size:17px;touch-action:manipulation}
+.maidConfirm button{min-height:50px;font-size:16px}
 </style>
 <div id="offline" role="alert"></div><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
@@ -225,9 +228,10 @@ function maidCard(t,own){
  return `<article class="${own?'own ':''}${t.urgent?'urgent':''}" data-room="${room}">
  ${t.urgent?'<span class="flag">Prioridade alta</span>':''}
  <div class="flex sp wrap"><div class="room">Apto. ${room}</div><div class="clock">${target<now()?'<span class="late">Prazo vencido</span>':'Até '+time(target)}</div></div>
+ <div class="guestLabel">${icon('guest')}<span>${esc(t.guestName||'Nome não informado')}</span></div>
  <ul>${t.items.map(i=>'<li><b>'+esc(i.qty)+'×</b>'+esc(i.item)+'</li>').join('')}</ul>
  ${t.note?'<p class="memo">'+esc(t.note)+'</p>':''}
- ${own?'<b class="ack">'+icon('ok')+'Com você</b>':`<button class="primary accept" aria-label="Aceitar pedido do apartamento ${room}" onclick="takeMobile(${t.id},${t.rev})" ${accepting!==null?'disabled':''}>${accepting===t.id?'Aceitando…':'Aceitar'}</button>`}
+ ${own?`<button class="finish" onclick="askFinish(${t.id},${t.rev})" ${accepting!==null?'disabled':''}>${icon('ok')}Finalizar entrega</button>`:`<button class="primary accept" aria-label="Aceitar pedido do apartamento ${room}" onclick="takeMobile(${t.id},${t.rev})" ${accepting!==null?'disabled':''}>${accepting===t.id?'Aceitando…':'Aceitar'}</button>`}
  </article>`
 }
 function drawMaid(){
@@ -240,6 +244,35 @@ function drawMaid(){
  ${available.length?available.map(t=>maidCard(t,false)).join(''):'<div class="waiting">'+icon('bell')+'<p>Nenhum pedido novo</p><small>Os próximos avisos aparecerão aqui.</small></div>'}
  ${assigned.length?'<h2 class="ownedTitle">Com você <span>'+assigned.length+'</span></h2>'+assigned.map(t=>maidCard(t,true)).join(''):''}`
  if(root.lastContent!==content){root.innerHTML=content;root.lastContent=content}
+}
+function askFinish(id,rev){
+ if(accepting!==null||u?.role!=='cam')return
+ const t=rows.find(x=>x.id===id&&x.rev===rev&&currentUser(x))
+ if(!t){toast('Pedido atualizado. Confira seus avisos.');return}
+ show('Confirmar entrega',`<div class="stack maidConfirm"><div><h2>Apto. ${esc(t.room)}</h2><p>${esc(t.guestName||'Nome não informado')}</p></div>
+ <div><b>${items(t)}</b><p>Você já entregou todos os itens ou concluiu o serviço?</p></div>
+ <button class="primary" id="confirmFinish" onclick="finishMobile(${id},${rev})">Sim, finalizar</button>
+ <button onclick="modal.close()">Voltar</button></div>`)
+}
+async function finishMobile(id,rev){
+ if(accepting!==null||u?.role!=='cam')return
+ const t=rows.find(x=>x.id===id&&x.rev===rev&&currentUser(x))
+ if(!t){modal.close();toast('Pedido atualizado. Confira seus avisos.');return}
+ const worker=u.id
+ accepting=id
+ if($('confirmFinish'))$('confirmFinish').disabled=true
+ modal.close();drawMaid()
+ try{
+  await api('action',{id,rev,action:'finish'})
+  if(u?.id!==worker)return
+  rows=rows.filter(x=>x.id!==id||x.rev!==rev)
+  await refresh()
+  if(u?.id===worker)toast('Apto. '+t.room+' · Entrega finalizada.')
+ }catch(err){
+  if(u?.id!==worker)return
+  await refresh()
+  if(u?.id===worker)toast(rows.some(x=>x.id===id)?err.message:'O chamado saiu da sua fila.')
+ }finally{accepting=null;drawMaid()}
 }
 async function takeMobile(id,rev){
  if(accepting!==null||u?.role!=='cam')return
@@ -419,7 +452,7 @@ function csv(){
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(l=>l.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n')],{type:'text/csv'}));link.download='Dobra-'+from+'-'+until+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 function requestForm(g){
- return `<form onsubmit="submitRequest(event,${g})"><input type="hidden" name="key" value="${key()}"><div class="pair">${g?'<label>Seu nome<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>':''}<label>Apartamento<input name="room" autocomplete="off" required inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="Ex. 304"></label></div>
+ return `<form onsubmit="submitRequest(event,${g})"><input type="hidden" name="key" value="${key()}"><div class="pair">${g?'<label>Seu nome<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>':'<label>Nome do hóspede (opcional)<input name="name" maxlength="80" autocomplete="off"></label>'}<label>Apartamento<input name="room" autocomplete="off" required inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="Ex. 304"></label></div>
  <div><h3>O que você precisa?</h3><small>Escolha a quantidade de cada item.</small><div class="pair items">${Object.keys(catalog).map((k,i)=>'<label class="item">'+k+'<select name="q'+i+'">'+Array.from({length:i===8||i===9||i===10?2:11},(_,q)=>opt(q,q||'–',0)).join('')+'</select></label>').join('')}</div></div>
  <label>Observações<textarea name="note" maxlength="300" placeholder="Para Outros, descreva o pedido."></textarea></label>${g?'<small>A recepção confirmará os dados da hospedagem antes de encaminhar o pedido. Para urgências, ligue para a recepção.</small>':'<label><input type="checkbox" name="urgent"> Prioridade alta</label>'}
  <div class="err" role="alert"></div><button class="primary">Enviar solicitação</button></form>`
@@ -500,7 +533,7 @@ function detail(id){
  show('Apto. '+t.room+' · #'+id,`<div hidden class="notice expired" id="stale">O chamado foi atualizado por outra pessoa. <button onclick="detail(${id})">Recarregar chamado</button></div>
  ${t.state<3?'<div class="notice" id="liveDue">'+dueLabel(t,now())+'</div>':''}
  <div class="flex sp">${pill(t)}<b class="${late(t)?'late':''}">${mins((t.done||t.closed||now())-t.created)} min · Meta ${t.goal} min</b></div>
- <div class="summary"><h2>${items(t)}</h2><p>${esc(t.note)}</p><br>Responsável · ${nameOf(t.owner)}<small>${stamp(t.created)} · ${t.guest?'Hóspede '+esc(t.guestName):'Recepção'} · Prioridade ${t.urgent?'alta':'normal'}</small></div>
+ <div class="summary"><h2>${items(t)}</h2><p>${esc(t.note)}</p><br>Responsável · ${nameOf(t.owner)}<small>${stamp(t.created)} · ${t.guest?'Hóspede':'Recepção'}${t.guestName?' · '+esc(t.guestName):''} · Prioridade ${t.urgent?'alta':'normal'}</small></div>
  ${same?'<div class="notice">Há mais '+same+' pedido(s) em aberto para este apartamento. Confira possíveis duplicidades.</div>':''}
  ${r&&k===0?'<label class="notice"><input type="checkbox" id="verified"> Conferi o nome e o apartamento no sistema de hospedagem.</label>':''}
  ${k<4&&(r||s||mine)||r&&k===4?'<label>Nota interna<textarea id="note" maxlength="300" placeholder="Obrigatória ao cancelar ou reabrir"></textarea></label>':''}
