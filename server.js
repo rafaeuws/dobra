@@ -19,7 +19,30 @@ async function secret(password,min=12){
 }
 async function start(){
  await init()
- if(!await read.one("SELECT id FROM users WHERE id='admin'")){
+ // Only an explicit deployment secret can trigger this one-time recovery.
+ const reset=process.env.ADMIN_RESET_PASSWORD
+ if(reset){
+   await transaction(async q=>{
+     const operation='admin-reset-v1'
+     if(await q.one("SELECT 1 FROM personnel_log WHERE employee='admin' AND operation=?",operation)){
+       console.log('Recuperação de admin já aplicada. Remova ADMIN_RESET_PASSWORD.')
+       return
+     }
+     const [salt,hash]=await secret(reset.trim(),8)
+     const existing=await q.one("SELECT role,enabled FROM users WHERE id='admin'")
+     if(existing){
+       check(existing.role==='admin'&&existing.enabled===1)
+       await q.all("UPDATE users SET salt=?,hash=?,revision=revision+1 WHERE id='admin'",salt,hash)
+     }else{
+       await q.all("INSERT INTO users(id,name,role,salt,hash) VALUES('admin','Administrador','admin',?,?)",salt,hash)
+     }
+     await q.all("DELETE FROM sessions WHERE uid='admin'")
+     await q.all('DELETE FROM limits WHERE k=?',digest('useradmin'))
+     await q.all("INSERT INTO personnel_log VALUES('deploy','admin',?,?)",operation,Date.now())
+     await bump(q)
+   })
+   delete process.env.ADMIN_RESET_PASSWORD
+ }else if(!await read.one("SELECT id FROM users WHERE id='admin'")){
    const [salt,hash]=await secret(process.env.ADMIN_INITIAL_PASSWORD,8)
    await read.all("INSERT INTO users(id,name,role,salt,hash) VALUES('admin','Administrador','admin',?,?) ON CONFLICT(id) DO NOTHING",salt,hash)
  }
@@ -155,4 +178,4 @@ async function serve(req,res){
   send({error:e.constructor===Error&&!e.code?e.message:'Não foi possível processar o pedido.'})
  }
 }
-start().catch(e=>{console.error('Falha ao iniciar. Confira DATABASE_URL e ADMIN_INITIAL_PASSWORD.',e.code||'');process.exit(1)})
+start().catch(e=>{console.error('Falha ao iniciar. Confira DATABASE_URL, ADMIN_INITIAL_PASSWORD e ADMIN_RESET_PASSWORD.',e.code||'');process.exit(1)})
