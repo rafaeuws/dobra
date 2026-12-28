@@ -137,7 +137,7 @@ function requestForm(g){
 }
 function accounts(){
  $('view').innerHTML=title('Funcionários','Cada pessoa acessa o sistema com seu próprio login.','<button class="primary" onclick="employee()">'+icon('plus')+'Cadastrar funcionário</button>')+
- '<section class="card stack">'+staff.map((a,i)=>`<div class="flex sp wrap" style="border-bottom:1px solid #e8eeee;padding-bottom:14px;overflow-wrap:anywhere"><div><b>${esc(a.name)}</b><small>@${esc(a.id)} · ${roles[a.role]}</small></div><div class="flex"><span class="pill" style="background:${a.enabled?'#dcf5ea':'#fce6df'}">${a.enabled?'Ativo':'Inativo'}</span>${a.id==='admin'?'<button onclick="passwordForm()">Trocar senha</button>':'<button onclick="employee('+i+')">Editar</button>'}</div></div>`).join('')+'</section>'
+ '<section class="card stack">'+staff.map((a,i)=>`<div class="flex sp wrap" style="border-bottom:1px solid #e8eeee;padding-bottom:14px;overflow-wrap:anywhere"><div><b>${esc(a.name)}</b><small>@${esc(a.id)} · ${roles[a.role]}</small></div><div class="flex"><span class="pill" style="background:${a.enabled?'#dcf5ea':'#fce6df'}">${a.enabled?'Ativo':'Inativo'}</span>${a.id===u.id?'<button onclick="passwordForm()">Trocar minha senha</button>':a.id==='admin'?'<small>Conta principal</small>':'<button onclick="employee('+i+')">Editar</button>'}</div></div>`).join('')+'</section>'
 }
 function employee(i){
  const a=staff[i],edit=!!a
@@ -147,7 +147,8 @@ function employee(i){
  <label>Nome completo<input name="name" required maxlength="60" value="${esc(a?.name)}"></label>
  <label>Login individual<input name="id" required pattern="[a-z0-9._\\-]{2,32}" maxlength="32" ${edit?'readonly':''} value="${esc(a?.id)}" autocomplete="off"></label>
  <small>Use letras minúsculas sem acento, números, ponto, hífen ou sublinhado.</small>
- <label>Tipo de usuário<select name="role" required><option value="">Escolha o perfil</option>${['rec','cam','sg','sr'].map(r=>opt(r,roles[r],a?.role)).join('')}</select></label>
+ <label>Tipo de usuário<select name="role" required onchange="this.closest('form').querySelector('[data-admin]').hidden=this.value!=='admin'"><option value="">Escolha o perfil</option>${['rec','cam','sg','sr','admin'].map(r=>opt(r,roles[r],a?.role)).join('')}</select></label>
+ <div data-admin class="notice" ${a?.role==='admin'?'':'hidden'}>Administradores podem gerenciar funcionários, criar outros administradores e consultar os relatórios do hotel.</div>
  <label>${edit?'Redefinir senha (opcional)':'Senha inicial'}<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" ${edit?'':'required'} placeholder="Pelo menos 12 caracteres"></label>
  ${edit?'<label><input type="checkbox" name="enabled" '+(a.enabled?'checked':'')+'> Acesso ativo</label><small>Salvar encerra as sessões deste funcionário.</small>':''}
  <button class="primary">Salvar funcionário</button></form>`)
@@ -165,6 +166,7 @@ async function accountSubmit(e){
  const f=e.target,b=Object.fromEntries(new FormData(f))
  b.revision=Number(b.revision);b.enabled=b.action==='create'||!!b.enabled
  if(b.action==='password'&&b.password!==b.repeat){$('error').textContent='As senhas não coincidem.';return}
+ if(b.role==='admin'&&b.enabled&&staff.find(a=>a.id===b.id)?.role!=='admin'&&!confirm('Conceder acesso de administrador a '+b.name+' (@'+b.id+')?'))return
  f.querySelector('button').disabled=true
  try{
   await api('account',b)

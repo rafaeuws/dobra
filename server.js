@@ -19,31 +19,17 @@ async function secret(password,min=12){
 }
 async function start(){
  await init()
- // One-time migration for this hotel's existing administrator.
- // Further deployments keep the stored credential, including any manual changes.
+ // Existing installations keep every account and credential unchanged.
  await transaction(async q=>{
-   const operation='dobra-restore-20261228-01'
-   if(await q.one("SELECT 1 FROM personnel_log WHERE employee='admin' AND operation=?",operation))return
-   const existing=await q.one("SELECT role,enabled FROM users WHERE id='admin'")
-   if(existing){
-     check(existing.role==='admin'&&existing.enabled===1,'Confira o perfil e o estado da conta admin.')
-     const salt='4a9cb388661d466e6b2df9b4d5621eed46b46c42a55bc63af496d3787c25f1be'
-     const hash='59d4c8c5620bc1c3c4392959eb90f6113aa1c479e324fdeea596818b3c02915a5e23cd1c2e7b697d3f22835b939eab21b1ceb68cae4a6c8ed082132276e93414'
-     await q.all("UPDATE users SET salt=?,hash=?,revision=revision+1 WHERE id='admin'",salt,hash)
-     await q.all("DELETE FROM sessions WHERE uid='admin'")
-     await q.all('DELETE FROM limits WHERE k=?',digest('useradmin'))
-   }else{
-     // New installations use the owner's private bootstrap secret.
-     const [salt,hash]=await secret(process.env.ADMIN_INITIAL_PASSWORD,8)
-     await q.all("INSERT INTO users(id,name,role,salt,hash) VALUES('admin','Administrador','admin',?,?)",salt,hash)
-   }
-   await q.all("INSERT INTO personnel_log VALUES('deploy','admin',?,?)",operation,Date.now())
+   if(await q.one("SELECT id FROM users WHERE id='admin'"))return
+   const [salt,hash]=await secret(process.env.ADMIN_INITIAL_PASSWORD,8)
+   await q.all("INSERT INTO users(id,name,role,salt,hash) VALUES('admin','Administrador','admin',?,?)",salt,hash)
    await bump(q)
  })
  delete process.env.ADMIN_INITIAL_PASSWORD
  delete process.env.ADMIN_RESET_PASSWORD
  delete process.env.DOBRA_ADMIN_RECOVERY
- http.createServer(serve).listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Dobra disponível · acesso persistente 01'))
+ http.createServer(serve).listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Dobra disponível · múltiplos administradores'))
 }
 async function limit(key,max,ms){
  const now=Date.now()
@@ -55,6 +41,7 @@ async function manage(u,b,token){
  check(self||u.role==='admin')
  const id=self?u.id:b.id
  check(typeof id==='string'&&/^[a-z0-9._-]{2,32}$/.test(id)&&id!=='guest'&&(self||id!=='admin'),'Login inválido ou reservado.')
+ if(!self)check(id!==u.id,'Para sua conta, use Trocar senha.')
  let previous
  if(self){
   previous=await read.one('SELECT salt,hash FROM users WHERE id=?',id)
@@ -68,12 +55,15 @@ async function manage(u,b,token){
    check(previous.hash===old.hash)
    await q.all('UPDATE users SET salt=?,hash=?,revision=revision+1 WHERE id=?',...pair,id)
   }else{
-   check(typeof b.name==='string'&&b.name.trim()&&b.name.length<=60&&['rec','sr','sg','cam'].includes(b.role),'Confira o nome e o perfil.')
+   check(typeof b.name==='string'&&b.name.trim()&&b.name.length<=60&&['rec','sr','sg','cam','admin'].includes(b.role),'Confira o nome e o perfil.')
    if(b.action==='create'){
     check(!old,'Este login já está em uso.')
     await q.all('INSERT INTO users(id,name,role,salt,hash) VALUES(?,?,?,?,?)',id,b.name.trim(),b.role,...pair)
    }else{
     check(b.action==='edit'&&old&&old.revision===b.revision&&typeof b.enabled==='boolean')
+    if(old.role==='admin'&&(!b.enabled||b.role!=='admin')){
+     check(await q.one("SELECT id FROM users WHERE role='admin' AND enabled=1 AND id<>?",id),'Mantenha ao menos um administrador ativo.')
+    }
     if(!b.enabled||old.role!==b.role){
      const ongoing=await q.one("SELECT id FROM tickets WHERE CAST(doc->>'state' AS INTEGER)=2 AND doc->>'owner'=?",id)
      check(!ongoing,'Reatribua os chamados em curso antes desta alteração.')
