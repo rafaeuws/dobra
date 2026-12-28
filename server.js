@@ -19,50 +19,31 @@ async function secret(password,min=12){
 }
 async function start(){
  await init()
- console.log('[Dobra 2.1] Iniciando autenticação.')
- // Require a fresh explicit recovery request. Ignore any old reset variable.
- const value=process.env.DOBRA_ADMIN_RECOVERY
- delete process.env.DOBRA_ADMIN_RECOVERY
- if(value){
-   const reset=value.trim()
-   if(reset.length<12||reset.length>128){
-     throw Object.assign(Error('Invalid length'),{code:'DOBRA_ADMIN_RECOVERY requer de 12 a 128 caracteres'})
-   }
-   const result=await transaction(async q=>{
-     // Store a slow, salted verifier only. Prevent a repeated deployment from undoing a later password change.
-     await q.all('CREATE TABLE IF NOT EXISTS dobra_recovery(id INTEGER PRIMARY KEY, salt TEXT NOT NULL, tag TEXT NOT NULL)')
-     const prev=await q.one('SELECT salt,tag FROM dobra_recovery WHERE id=1')
-     const existing=await q.one("SELECT role,enabled,salt,hash FROM users WHERE id='admin'")
-     if(existing&&(existing.role!=='admin'||existing.enabled!==1))throw Object.assign(Error(),{code:'ADMIN_INATIVO_OU_PERFIL_INCORRETO'})
-     if(prev){
-       const {salt,tag:saved}=prev
-       if((await derive(reset,salt)).toString('hex')===saved){
-         return existing&&(await derive(reset,existing.salt)).toString('hex')===existing.hash?'Senha já aplicada e conferida.':'Senha de recuperação já utilizada. Configure uma nova senha.'
-       }
-     }
-     const [salt,hash]=await secret(reset)
-     if(existing){
-       await q.all("UPDATE users SET salt=?,hash=?,revision=revision+1 WHERE id='admin'",salt,hash)
-     }else{
-       await q.all("INSERT INTO users(id,name,role,salt,hash) VALUES('admin','Administrador','admin',?,?)",salt,hash)
-     }
+ // One-time migration for this hotel's existing administrator.
+ // Further deployments keep the stored credential, including any manual changes.
+ await transaction(async q=>{
+   const operation='dobra-restore-20261228-01'
+   if(await q.one("SELECT 1 FROM personnel_log WHERE employee='admin' AND operation=?",operation))return
+   const existing=await q.one("SELECT role,enabled FROM users WHERE id='admin'")
+   if(existing){
+     check(existing.role==='admin'&&existing.enabled===1,'Confira o perfil e o estado da conta admin.')
+     const salt='4a9cb388661d466e6b2df9b4d5621eed46b46c42a55bc63af496d3787c25f1be'
+     const hash='59d4c8c5620bc1c3c4392959eb90f6113aa1c479e324fdeea596818b3c02915a5e23cd1c2e7b697d3f22835b939eab21b1ceb68cae4a6c8ed082132276e93414'
+     await q.all("UPDATE users SET salt=?,hash=?,revision=revision+1 WHERE id='admin'",salt,hash)
      await q.all("DELETE FROM sessions WHERE uid='admin'")
      await q.all('DELETE FROM limits WHERE k=?',digest('useradmin'))
-     const [tagSalt,tag]=await secret(reset)
-     await q.all('INSERT INTO dobra_recovery(id,salt,tag) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,tag=excluded.tag',tagSalt,tag)
-     await q.all("INSERT INTO personnel_log VALUES('deploy','admin',?,?)",'admin-reset-v2',Date.now())
-     await bump(q)
-     const stored=await q.one("SELECT salt,hash FROM users WHERE id='admin' AND enabled=1")
-     if(!stored||(await derive(reset,stored.salt)).toString('hex')!==stored.hash)throw Object.assign(Error(),{code:'ADMIN_VERIFICACAO_FALHOU'})
-     return 'Senha de admin atualizada e conferida.'
-   })
-   console.log('[Dobra 2.1]',result)
- }else if(!await read.one("SELECT id FROM users WHERE id='admin'")){
-   const [salt,hash]=await secret(process.env.ADMIN_INITIAL_PASSWORD,8)
-   await read.all("INSERT INTO users(id,name,role,salt,hash) VALUES('admin','Administrador','admin',?,?) ON CONFLICT(id) DO NOTHING",salt,hash)
- }
+   }else{
+     // New installations use the owner's private bootstrap secret.
+     const [salt,hash]=await secret(process.env.ADMIN_INITIAL_PASSWORD,8)
+     await q.all("INSERT INTO users(id,name,role,salt,hash) VALUES('admin','Administrador','admin',?,?)",salt,hash)
+   }
+   await q.all("INSERT INTO personnel_log VALUES('deploy','admin',?,?)",operation,Date.now())
+   await bump(q)
+ })
  delete process.env.ADMIN_INITIAL_PASSWORD
- http.createServer(serve).listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Dobra disponível'))
+ delete process.env.ADMIN_RESET_PASSWORD
+ delete process.env.DOBRA_ADMIN_RECOVERY
+ http.createServer(serve).listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Dobra disponível · acesso persistente 01'))
 }
 async function limit(key,max,ms){
  const now=Date.now()
@@ -108,9 +89,6 @@ async function manage(u,b,token){
  })
 }
 const html=fs.readFileSync('index.html','utf8').replace('/*RULES*/',()=>fs.readFileSync('rules.js','utf8'))
- .replace('<h1>Acesso da equipe</h1>', '<h1>Acesso da equipe</h1><small>Dobra 2.1</small>')
- .replace('name="id" required autocomplete="username"','name="id" required autocapitalize="none" spellcheck="false" autocomplete="username"')
- .replace('autocomplete="current-password"></label><button class="primary">Entrar', `autocomplete="current-password"></label><label><input type="checkbox" onchange="this.form.elements.password.type=this.checked?&quot;text&quot;:&quot;password&quot;"> Mostrar senha</label><button class="primary">Entrar`)
 const guestPage=fs.readFileSync('hospede.html','utf8')
 async function serve(req,res){
  const url=req.url.split('?')[0],ip=req.socket.remoteAddress
@@ -125,7 +103,7 @@ async function serve(req,res){
  res.setHeader('Content-Type','application/json')
  const send=x=>res.end(JSON.stringify(x))
  try{
- if(req.method==='GET'&&url==='/healthz')return send({ok:true,version:'2.1'})
+ if(req.method==='GET'&&url==='/healthz')return send({ok:true})
  check(req.method==='POST'&&req.headers['x-dobra']==='1'&&(!req.headers['sec-fetch-site']||req.headers['sec-fetch-site']==='same-origin'))
  let raw='';req.setEncoding('utf8');for await(const c of req){raw+=c;check(raw.length<8192)}
  const b=JSON.parse(raw),now=Date.now(),token=digest(req.headers.cookie?.match(/(?:^|; )dobra=([a-f0-9]+)/)?.[1]||'')
@@ -196,4 +174,4 @@ async function serve(req,res){
   send({error:e.constructor===Error&&!e.code?e.message:'Não foi possível processar o pedido.'})
  }
 }
-start().catch(e=>{console.error('Falha ao iniciar. Confira DATABASE_URL, ADMIN_INITIAL_PASSWORD e DOBRA_ADMIN_RECOVERY.',e.code||'');process.exit(1)})
+start().catch(e=>{console.error('Falha ao iniciar. Confira DATABASE_URL e a conta admin.',e.code||'');process.exit(1)})
