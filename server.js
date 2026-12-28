@@ -9,21 +9,23 @@ const random=()=>crypto.randomBytes(32).toString('hex')
 const digest=x=>crypto.createHash('sha256').update(x).digest('hex')
 const derive=(p,s)=>promisify(crypto.scrypt)(p,s,64,{N:32768,maxmem:67108864})
 const secure=process.env.NODE_ENV==='production'||process.env.SECURE==='1'
-const staff=(q,all=false)=>q.all('SELECT id,name,role,enabled,revision FROM users'+(all?'':' WHERE enabled=1')+' ORDER BY name,id')
-const session=(q,token)=>q.one('SELECT id,name,role FROM users JOIN sessions ON uid=id WHERE token=? AND expires>? AND enabled=1',token,Date.now())
+const staff=(q,all=false)=>q.all('SELECT id,name,role,enabled,revision'+(all?',EXISTS(SELECT 1 FROM password_pending WHERE uid=users.id) AS pending':'')+' FROM users'+(all?'':' WHERE enabled=1')+' ORDER BY name,id')
+const session=(q,token)=>q.one('SELECT id,name,role,EXISTS(SELECT 1 FROM password_pending WHERE password_pending.uid=users.id) AS pending FROM users JOIN sessions ON uid=id WHERE token=? AND expires>? AND enabled=1',token,Date.now())
 const bump=q=>q.all('UPDATE changes SET v=v+1 WHERE id=1')
-async function secret(password,min=12){
- check(typeof password==='string'&&password.trim().length>=min&&password.length<=128,'Confira o comprimento da senha.')
+async function secret(password){
+ check(typeof password==='string'&&Array.from(password.trim()).length>=6&&password.length<=128,'Use pelo menos 6 caracteres e no máximo 128.')
  const salt=random()
  return [salt,(await derive(password,salt)).toString('hex')]
 }
 async function start(){
  await init()
+ await read.all('CREATE TABLE IF NOT EXISTS password_pending(uid TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE)')
  // Existing installations keep every account and credential unchanged.
  await transaction(async q=>{
    if(await q.one("SELECT id FROM users WHERE id='admin'"))return
-   const [salt,hash]=await secret(process.env.ADMIN_INITIAL_PASSWORD,8)
+   const [salt,hash]=await secret(process.env.ADMIN_INITIAL_PASSWORD)
    await q.all("INSERT INTO users(id,name,role,salt,hash) VALUES('admin','Administrador','admin',?,?)",salt,hash)
+   await q.all("INSERT INTO password_pending(uid) VALUES('admin')")
    await bump(q)
  })
  delete process.env.ADMIN_INITIAL_PASSWORD
@@ -44,6 +46,8 @@ async function manage(u,b,token){
  if(!self)check(id!==u.id,'Para sua conta, use Trocar senha.')
  let previous
  if(self){
+  check(typeof b.password==='string'&&b.password===b.repeat,'As senhas não coincidem.')
+  check(b.password!==b.current,'Escolha uma senha diferente da atual.')
   previous=await read.one('SELECT salt,hash FROM users WHERE id=?',id)
   check(typeof b.current==='string'&&crypto.timingSafeEqual(await derive(b.current,previous.salt),Buffer.from(previous.hash,'hex')),'Senha atual incorreta.')
  }
@@ -72,6 +76,9 @@ async function manage(u,b,token){
     if(pair)await q.all('UPDATE users SET salt=?,hash=? WHERE id=?',...pair,id)
    }
   }
+  if(self)await q.all('DELETE FROM password_pending WHERE uid=?',id)
+  else if(pair)await q.all('INSERT INTO password_pending(uid) VALUES(?) ON CONFLICT(uid) DO NOTHING',id)
+  await q.all('DELETE FROM limits WHERE k=? OR k=?',digest('user'+id),digest('password'+id))
   await q.all('DELETE FROM sessions WHERE uid=?',id)
   await q.all('INSERT INTO personnel_log VALUES(?,?,?,?)',u.id,id,b.action+(self?'':' '+b.role+' '+(b.enabled===false?'inativo':'ativo')),Date.now())
   await bump(q)
@@ -79,6 +86,10 @@ async function manage(u,b,token){
  })
 }
 const html=fs.readFileSync('index.html','utf8').replace('/*RULES*/',()=>fs.readFileSync('rules.js','utf8'))
+const contacts=[
+ {name:'Rafael Almeida',email:'rafael.almeida@accor.com'},
+ {name:'Marcelo Souto',email:'marcelo.souto@accor.com'}
+]
 const guestPage=fs.readFileSync('hospede.html','utf8')
 async function serve(req,res){
  const url=req.url.split('?')[0],ip=req.socket.remoteAddress
@@ -125,6 +136,13 @@ async function serve(req,res){
  }
  const u=url==='/guest'?{id:'guest',role:'guest',name:'Hóspede'}:await session(read,token)
  if(!u){res.statusCode=401;return send({error:'Entre novamente.'})}
+ if(u.pending){
+  if(url==='/list')return send({mustChange:true,id:u.id})
+  if(url!=='/account'||b.action!=='password'){
+   res.statusCode=403
+   return send({error:'Troque a senha provisória para continuar.'})
+  }
+ }
  if(url==='/account'){
   if(b.action==='password')await limit('password'+u.id,10,300000)
   return send(await manage(u,b,token))
@@ -144,7 +162,7 @@ async function serve(req,res){
     team.push(...disabled.filter(a=>historical.has(a.id)))
    }
   }
-  return send({u,staff:team,rows,now:Date.now(),version})
+  return send({u,staff:team,contacts,rows,now:Date.now(),version})
  }
  if(url==='/guest')await limit('guest'+ip,100,60000)
  const result=await transaction(async q=>{

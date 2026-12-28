@@ -40,6 +40,17 @@ nav button .count{margin-left:auto;background:#fcdfd3;color:#922b18;padding:2px 
 }
 @media(max-width:390px){.shortcut>svg{display:none}.row:not(.head){padding:12px}.card.metric strong{font-size:21px}}
 @media print{.shortcuts{display:none}.row:not(.head){display:grid!important}.rows{overflow:visible}}
+main{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+main>.page{width:100%;flex:1;margin:0 auto;padding-bottom:30px}
+.teamCredits{display:flex;align-items:center;justify-content:center;gap:16px 32px;flex-wrap:wrap;border-top:1px solid var(--line);padding:20px 4%;font-size:13px;background:#fff}
+.teamCredits>span{color:var(--muted);font-weight:600}
+.teamPerson{display:grid;gap:2px;min-width:0}
+.teamPerson a{color:#086c60;text-underline-offset:3px;overflow-wrap:anywhere}
+.teamPerson a:hover{text-decoration-thickness:2px}
+.helpPeople{display:grid;gap:12px}
+.helpPeople .teamPerson{background:#f1f8f6;border-radius:12px;padding:16px;gap:5px}
+@media(max-width:740px){.teamCredits{flex-direction:column;align-items:flex-start;padding:18px 20px;gap:12px}}
+@media print{.teamCredits{display:none}}
 </style>
 <div id="offline" role="alert"></div><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
@@ -51,6 +62,7 @@ const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 const brand='<div class="brand">'+icon('logo')+'Dobra</div>'
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const colors=['#97600e','#2468ac','#6954aa','#087769','#46636b','#a84537']
+let teamContacts=[]
 let version='',lastRender=0,u,staff=[],rows=[],page=0,filter='active',search='',who='',offset=0,selected,toastTimer,known=null,seq=0,from='',until='',scope='',guestMode=location.pathname==='/hospede'
 const now=()=>Date.now()+offset,zone={timeZone:'America/Sao_Paulo'},day=v=>new Date(v).toLocaleDateString('sv-SE',zone),time=v=>new Date(v).toLocaleTimeString('pt-BR',{...zone,hour:'2-digit',minute:'2-digit'}),stamp=v=>v?day(v).split('-').reverse().join('/')+' '+time(v):'—'
 const rawName=id=>staff.find(x=>x.id===id)?.name||id||'—',nameOf=id=>esc(rawName(id)),items=t=>t.items.map(x=>(x.qty>1?x.qty+'× ':'')+esc(x.item)).join(', ')
@@ -68,8 +80,8 @@ async function api(path,b={}){
 }
 /*SIM*/
 function login(){
- seq++;u=null;guestMode=false;rows=[];staff=[];known=null;
- app.innerHTML='<section class="center">'+brand+'<form class="card" onsubmit="signIn(event)"><h1>Acesso da equipe</h1><small>Dobra 2.2 · Governança</small><label>Usuário<input name="id" required autocapitalize="none" spellcheck="false" autocomplete="username"></label><label>Senha<input type="password" name="password" required autocomplete="current-password"></label><label><input type="checkbox" onchange="this.form.elements.password.type=this.checked?&quot;text&quot;:&quot;password&quot;"> Mostrar senha</label><button class="primary">Entrar</button><button type="button" onclick="portal()">Sou hóspede</button></form></section>'
+ seq++;u=null;teamContacts=[];modal.innerHTML='';guestMode=false;rows=[];staff=[];known=null;
+ app.innerHTML='<section class="center">'+brand+'<form class="card" onsubmit="signIn(event)"><h1>Acesso da equipe</h1><label>Usuário<input name="id" required autocapitalize="none" spellcheck="false" autocomplete="username"></label><label>Senha<input type="password" name="password" required autocomplete="current-password"></label><button class="primary">Entrar</button><button type="button" onclick="portal()">Sou hóspede</button></form></section>'
 }
 async function signIn(e){e.preventDefault();try{await api('login',Object.fromEntries(new FormData(e.target)));await refresh(true)}catch(err){toast(err.message)}}
 async function logout(){try{await api('logout');location.reload()}catch(e){toast(e.message)}}
@@ -100,11 +112,14 @@ async function refresh(initial=false,automatic=false){
  try{
   const data=await api('list',{version:initial?'':version})
   if(n!==seq||guestMode)return
-  $('offline').textContent='';offset=data.now-Date.now()
+  $('offline').textContent=''
+  if(data.mustChange){firstAccess(data.id);return}
+  offset=data.now-Date.now()
   if(!data.same){
    if(u&&(u.id!==data.u.id||u.role!==data.u.role)){modal.close();known=null;initial=true}
    version=data.version||''
    ;({u,staff,rows}=data)
+   teamContacts=data.contacts||[]
   }
   if(initial){
    from=day(now()-6*86400000);until=day(now());scope=''
@@ -144,10 +159,18 @@ async function refresh(initial=false,automatic=false){
  }finally{syncing--}
 }
 const badge=()=>icon('bell')+(alerts().length?'<i>'+alerts().length+'</i>':'')
+function contactLinks(){
+ return teamContacts.map(c=>`<div class="teamPerson"><strong>${esc(c.name)}</strong><a href="mailto:${esc(c.email)}?subject=Suporte%20Dobra">${esc(c.email)}</a></div>`).join('')
+}
+function openTeamHelp(){
+ if(!u||guestMode||!teamContacts.length)return
+ document.querySelector('aside.show')?.classList.remove('show')
+ show('Suporte da equipe',`<p>Para falar com os criadores do sistema, selecione um dos e-mails abaixo.</p><div class="helpPeople">${contactLinks()}</div><small>Descreva o problema sem incluir senhas ou dados pessoais de hóspedes.</small>`)
+}
 function shell(){
  const nav=(i,k,l)=>`<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(k)}${l}${[4,5].includes(i)?'<span class="count" id="navcount'+i+'">'+((i===4?rows.filter(t=>overdue(t)):rows.filter(currentUser)).length||'')+'</span>':''}</button>`
- app.innerHTML=`<aside><div class="flex sp">${brand}<button aria-label="Fechar menu" class="mobile plain" style="color:white" onclick="menu()">${icon('x')}</button></div><nav><div class="over">Operação</div>${nav(0,'home','Visão geral')}${nav(1,'list','Solicitações')}${!reception(u)?nav(5,'guest','Meus chamados'):''}${nav(4,'clock','Em atraso')}${supervisor(u)?nav(2,'graph','Relatórios'):''}${u.role==='admin'?nav(3,'guest','Funcionários'):''}<div class="over">Atendimento</div><button onclick="portal()">${icon('guest')}Área do hóspede</button></nav><footer><button class="plain" style="color:white" onclick="passwordForm()">Trocar senha</button><button class="plain" style="color:white" onclick="logout()">Sair da conta</button></footer></aside>
- <main><header><div class="flex"><button class="mobile" aria-label="Menu" onclick="menu()">${icon('menu')}</button><span class="desktop">${icon('hotel')}</span><b>${demo?'Hotel Aurora':'Governança'}</b></div><div class="flex"><button class="bell" aria-label="Avisos" id="badge" onclick="notifications()">${badge()}</button><div class="avatar desktop">${esc(u.name.split(' ').slice(0,2).map(x=>x[0]).join(''))}</div><div class="profile"><b>${esc(u.name)}</b><small>${roles[u.role]}</small></div></div></header><section class="page" id="view"></section></main>`
+ app.innerHTML=`<aside><div class="flex sp">${brand}<button aria-label="Fechar menu" class="mobile plain" style="color:white" onclick="menu()">${icon('x')}</button></div><nav><div class="over">Operação</div>${nav(0,'home','Visão geral')}${nav(1,'list','Solicitações')}${!reception(u)?nav(5,'guest','Meus chamados'):''}${nav(4,'clock','Em atraso')}${supervisor(u)?nav(2,'graph','Relatórios'):''}${u.role==='admin'?nav(3,'guest','Funcionários'):''}<div class="over">Atendimento</div><button onclick="portal()">${icon('guest')}Área do hóspede</button>${teamContacts.length?'<button onclick="openTeamHelp()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1-1 2M12 17h.01"/></svg>Suporte</button>':''}</nav><footer><button class="plain" style="color:white" onclick="passwordForm()">Trocar senha</button><button class="plain" style="color:white" onclick="logout()">Sair da conta</button></footer></aside>
+ <main><header><div class="flex"><button class="mobile" aria-label="Menu" onclick="menu()">${icon('menu')}</button><span class="desktop">${icon('hotel')}</span><b>${demo?'Hotel Aurora':'Governança'}</b></div><div class="flex"><button class="bell" aria-label="Avisos" id="badge" onclick="notifications()">${badge()}</button><div class="avatar desktop">${esc(u.name.split(' ').slice(0,2).map(x=>x[0]).join(''))}</div><div class="profile"><b>${esc(u.name)}</b><small>${roles[u.role]}</small></div></div></header><section class="page" id="view"></section>${teamContacts.length?'<footer class="teamCredits"><span>Criado por</span>'+contactLinks()+'</footer>':''}</main>`
  render()
 }
 function menu(){document.querySelector('aside').classList.toggle('show')}
@@ -307,7 +330,7 @@ function requestForm(g){
 }
 function accounts(){
  $('view').innerHTML=title('Funcionários','Cada pessoa acessa o sistema com seu próprio login.','<button class="primary" onclick="employee()">'+icon('plus')+'Cadastrar funcionário</button>')+
- '<section class="card stack">'+staff.map((a,i)=>`<div class="flex sp wrap" style="border-bottom:1px solid #e8eeee;padding-bottom:14px;overflow-wrap:anywhere"><div><b>${esc(a.name)}</b><small>@${esc(a.id)} · ${roles[a.role]}</small></div><div class="flex"><span class="pill" style="background:${a.enabled?'#dcf5ea':'#fce6df'}">${a.enabled?'Ativo':'Inativo'}</span>${a.id===u.id?'<button onclick="passwordForm()">Trocar minha senha</button>':a.id==='admin'?'<small>Conta principal</small>':'<button onclick="employee('+i+')">Editar</button>'}</div></div>`).join('')+'</section>'
+ '<section class="card stack">'+staff.map((a,i)=>`<div class="flex sp wrap" style="border-bottom:1px solid #e8eeee;padding-bottom:14px;overflow-wrap:anywhere"><div><b>${esc(a.name)}</b><small>@${esc(a.id)} · ${roles[a.role]}</small>${a.pending?'<small class="soon">Troca de senha pendente</small>':''}</div><div class="flex"><span class="pill" style="background:${a.enabled?'#dcf5ea':'#fce6df'}">${a.enabled?'Ativo':'Inativo'}</span>${a.id===u.id?'<button onclick="passwordForm()">Trocar minha senha</button>':a.id==='admin'?'<small>Conta principal</small>':'<button onclick="employee('+i+')">Editar</button>'}</div></div>`).join('')+'</section>'
 }
 function employee(i){
  const a=staff[i],edit=!!a
@@ -319,23 +342,37 @@ function employee(i){
  <small>Use letras minúsculas sem acento, números, ponto, hífen ou sublinhado.</small>
  <label>Tipo de usuário<select name="role" required onchange="this.closest('form').querySelector('[data-admin]').hidden=this.value!=='admin'"><option value="">Escolha o perfil</option>${['rec','cam','sg','sr','admin'].map(r=>opt(r,roles[r],a?.role)).join('')}</select></label>
  <div data-admin class="notice" ${a?.role==='admin'?'':'hidden'}>Administradores podem gerenciar funcionários, criar outros administradores e consultar os relatórios do hotel.</div>
- <label>${edit?'Redefinir senha (opcional)':'Senha inicial'}<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" ${edit?'':'required'} placeholder="Pelo menos 12 caracteres"></label>
+ <label>${edit?'Redefinir senha (opcional)':'Senha inicial'}<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="128" ${edit?'':'required'} placeholder="Mínimo de 6 caracteres"></label>
  ${edit?'<label><input type="checkbox" name="enabled" '+(a.enabled?'checked':'')+'> Acesso ativo</label><small>Salvar encerra as sessões deste funcionário.</small>':''}
+ <small>${edit?'Se redefinir a senha, o funcionário deverá trocá-la no próximo acesso.':'O funcionário deverá trocar a senha provisória no primeiro acesso.'}</small>
  <button class="primary">Salvar funcionário</button></form>`)
 }
+function changeFields(first=false){
+ return `<input name="action" type="hidden" value="password">
+ <label>${first?'Senha provisória':'Senha atual'}<input type="password" name="current" autocomplete="current-password" maxlength="128" required></label>
+ <label>Nova senha<input type="password" name="password" minlength="6" maxlength="128" placeholder="Mínimo de 6 caracteres" autocomplete="new-password" required></label>
+ <small>Você pode usar somente números. Escolha uma senha diferente da anterior.</small>
+ <label>Confirmar nova senha<input type="password" name="repeat" minlength="6" maxlength="128" required autocomplete="new-password"></label>
+ ${first?'<div class="err" id="error" role="alert"></div>':''}
+ <button class="primary">Salvar e entrar novamente</button>`
+}
+function firstAccess(id){
+ seq++;modal.close();modal.innerHTML='';u=null;staff=[];rows=[];known=null;teamContacts=[];version=''
+ app.innerHTML=`<section class="center">${brand}<form class="card" onsubmit="accountSubmit(event)">
+ <h1>Crie sua senha</h1><p>Olá, <b>${esc(id)}</b>! Para acessar o sistema, substitua a senha provisória por uma senha pessoal.</p>
+ <input type="hidden" name="username" autocomplete="username" value="${esc(id)}">
+ ${changeFields(true)}<button type="button" onclick="logout()">Voltar ao login</button></form></section>`
+}
 function passwordForm(){
- show('Trocar minha senha',`<form onsubmit="accountSubmit(event)">
- <input name="action" type="hidden" value="password">
- <label>Senha atual<input type="password" name="current" autocomplete="current-password" required></label>
- <label>Nova senha<input type="password" name="password" minlength="12" maxlength="128" placeholder="Pelo menos 12 caracteres" autocomplete="new-password" required></label>
- <label>Confirmar nova senha<input type="password" name="repeat" required autocomplete="new-password"></label>
- <button class="primary">Salvar e entrar novamente</button></form>`)
+ show('Trocar minha senha','<form onsubmit="accountSubmit(event)">'+changeFields()+'</form>')
 }
 async function accountSubmit(e){
  e.preventDefault()
  const f=e.target,b=Object.fromEntries(new FormData(f))
  b.revision=Number(b.revision);b.enabled=b.action==='create'||!!b.enabled
  if(b.action==='password'&&b.password!==b.repeat){$('error').textContent='As senhas não coincidem.';return}
+ if(b.action==='password'&&b.password===b.current){$('error').textContent='Escolha uma senha diferente da atual.';return}
+ if(b.password&&Array.from(b.password.trim()).length<6){$('error').textContent='Use pelo menos 6 caracteres.';return}
  if(b.role==='admin'&&b.enabled&&staff.find(a=>a.id===b.id)?.role!=='admin'&&!confirm('Conceder acesso de administrador a '+b.name+' (@'+b.id+')?'))return
  f.querySelector('button').disabled=true
  try{
@@ -343,7 +380,7 @@ async function accountSubmit(e){
   modal.close()
   if(b.action==='password'){u=null;known=null;login();toast('Senha alterada. Entre novamente.');return}
   await refresh();accounts();toast('Funcionário salvo.')
- }catch(err){$('error').textContent=err.message}
+ }catch(err){if($('error'))$('error').textContent=err.message;else toast(err.message)}
  finally{f.querySelector('button').disabled=false}
 }
 

@@ -42,7 +42,7 @@ No [Render](https://dashboard.render.com), selecione **New → Blueprint**, cone
 | Variável | Valor |
 | --- | --- |
 | DATABASE_URL | Conexão completa fornecida pelo Neon |
-| ADMIN_INITIAL_PASSWORD | Senha inicial de admin informada pelo responsável, mínimo de 8 caracteres |
+| ADMIN_INITIAL_PASSWORD | Senha inicial de admin informada pelo responsável, mínimo de 6 caracteres |
 
 Aplique o Blueprint. Se já existir um serviço, configure esses dois valores manualmente em Environment. Para configuração manual, escolha Web Service, Node, NODE_ENV=production, Node 24, build com `npm install --omit=dev && npm run build`, início com `npm start` e verificação em /healthz. O processo escuta 0.0.0.0 na porta enviada pelo Render.
 
@@ -55,9 +55,9 @@ Substitua o domínio pelo atribuído no painel. Use exclusivamente o segundo end
 
 ## 4. Primeiro acesso
 
-Entre com **admin** e a senha definida no Render. Em **Trocar senha**, defina uma nova senha exclusiva de 12 a 128 caracteres e entre novamente. Remova ADMIN_INITIAL_PASSWORD do ambiente após verificar o novo acesso. A conta é criada apenas quando ausente. Alterar a variável não sobrescreve uma senha existente. Guarde a senha do administrador em local protegido.
+Entre com **admin** e a senha definida no Render. No primeiro acesso de uma instalação nova, informe a senha provisória e defina uma nova senha exclusiva de 6 a 128 caracteres e entre novamente. Remova ADMIN_INITIAL_PASSWORD do ambiente após verificar o novo acesso. A conta é criada apenas quando ausente. Alterar a variável não sobrescreve uma senha existente. Guarde a senha do administrador em local protegido.
 
-Abra **Funcionários → Cadastrar funcionário**. Preencha nome, login único, tipo e senha inicial de pelo menos 12 caracteres. Entregue as credenciais individualmente e oriente a pessoa a alterar a senha. Em **Editar** é possível mudar o nome, trocar o perfil, redefinir a senha e desativar ou reativar o acesso. A edição encerra as sessões da pessoa. Para desativar ou transferir alguém de setor, reatribua antes seus serviços em curso. O sistema preserva o histórico.
+Abra **Funcionários → Cadastrar funcionário**. Preencha nome, login único, tipo e senha inicial de pelo menos 6 caracteres. Entregue a senha provisória individualmente. Números são aceitos, inclusive zeros à esquerda. No primeiro acesso e depois de uma redefinição por administrador, o funcionário precisa confirmar a senha provisória, escolher e repetir uma nova senha e entrar novamente. O painel fica bloqueado até a troca. Contas anteriores à atualização mantêm a senha e podem ser incluídas no fluxo por redefinição individual. Em **Editar** é possível mudar o nome, trocar o perfil, redefinir a senha e desativar ou reativar o acesso. A edição encerra as sessões da pessoa. Para desativar ou transferir alguém de setor, reatribua antes seus serviços em curso. O sistema preserva o histórico.
 
 | Tipo | Permissões |
 | --- | --- |

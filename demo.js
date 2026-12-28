@@ -47,6 +47,8 @@ async function simulate(path,b){
  }
  const user=demoStaff.find(a=>a.id===viewer)
  check(user?.enabled)
+ if(user.pending&&path==='list')return {mustChange:true,id:user.id}
+ check(!user.pending||path==='account'&&b.action==='password')
  if(path==='account'){
   const self=b.action==='password'
   check(self||user.role==='admin')
@@ -58,7 +60,7 @@ async function simulate(path,b){
    if(!b.enabled||a.role!==b.role)check(!data.some(t=>t.owner===a.id&&t.state===2),'Reatribua os chamados antes de continuar.')
    Object.assign(a,{name:b.name,role:b.role,enabled:+b.enabled,revision:a.revision+1})
   }
-  if(b.password){a.salt=key();a.hash=await demoHash(b.password,a.salt)}
+  if(b.password){a.pending=!self;a.salt=key();a.hash=await demoHash(b.password,a.salt)}
   try{localStorage.setItem('dobra-accounts-22',JSON.stringify(demoStaff))}catch{}
   if(self)viewer=''
   return {}
