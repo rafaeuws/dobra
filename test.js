@@ -137,6 +137,8 @@ async function tests(){
  await call('da','list',{},401)
  await call('ca','new',b,400)
  const direct=await call('br','new',b)
+ assert.equal((await list('ra'))[0].guestName,'Maria Souza')
+ assert.equal((await list('ca'))[0].guestName,'Maria')
  await call('ra','action',{id:direct.id,action:'cancel',rev:1,note:'Duplicidade'})
  await call('ca','logout');await call('ca','list',{},401)
  delete env.ADMIN_INITIAL_PASSWORD
@@ -145,6 +147,14 @@ async function tests(){
  await call('ad','login',{id:'admin',password:p})
  assert.equal((await list('ra'))[1].events.length,12)
  assert.equal((await list('ra'))[1].state,4)
+ await call('ca','login',{id:'ca',password:p})
+ const named=await call('ra','new',{...b,key:crypto.randomUUID().replaceAll('-',''),name:'Ana Ferreira'})
+ await call('ca','action',{id:named.id,action:'take',rev:1})
+ assert.equal((await list('ca'))[0].guestName,'Ana Ferreira')
+ const unnamed=await call('ra','new',{...b,key:crypto.randomUUID().replaceAll('-',''),name:''})
+ assert.equal((await list('ra'))[0].guestName,'')
+ assert.equal((await list('ca'))[0].id,unnamed.id)
+ console.log('OK · pedidos da recepção com e sem nome, nome após aceite')
  console.log('OK · sessões, perfis, validação, corrida com três aceites, reatribuição, fechamento, reabertura, admin, acompanhamento e reinício')
  }finally{server?.kill();fs.rmSync(dir,{recursive:true,force:true})}
 }
@@ -227,6 +237,9 @@ async function demoTest(){
  ctx.before=before;ctx.admin=admin
  run("Date=realDate;rows=before;u=admin;location.hash='';go(0)")
  console.log('OK · tela exclusiva, destaque do menu, busca, filtros, metas, virada do dia, atualização sem escrita, permissões e fila vazia')
+ run('newTicket()')
+ assert.match(nodes.modal.innerHTML,/Nome do hóspede .opcional./)
+ assert(!nodes.modal.innerHTML.match(/name="name"[^>]*required/))
  run('go(3)');assert.match(nodes.view.innerHTML,/Cadastrar funcionário/)
  run('employee()');assert.match(nodes.modal.innerHTML,/Tipo de usuário/);assert.match(nodes.modal.innerHTML,/value="admin"[^>]*>Administrador/)
  run('go(2)');assert.match(nodes.view.innerHTML,/Tempos e qualidade/)
@@ -234,10 +247,34 @@ async function demoTest(){
  }
  assert.match(nodes.app.innerHTML,/Boas-vindas/)
  assert(!nodes.app.innerHTML.includes('Seu nome'))
- run('guestForm()');assert.match(nodes.app.innerHTML,/Seu nome/)
+ assert.match(nodes.app.innerHTML,/Central do hóspede/)
+ assert.equal((nodes.app.innerHTML.match(/class="service /g)||[]).length,3)
+ assert.equal((nodes.app.innerHTML.match(/>Em breve</g)||[]).length,2)
+ run('globalThis.originalApi=api;globalThis.calls=0;api=()=>{calls++;throw Error("envio indevido")}')
+ for(const [key,label] of [['manutencao','Manutenção'],['room-service','Room Service']]){
+  run("guestGo('"+key+"')")
+  assert(nodes.app.innerHTML.includes('<h1>'+label+'</h1>'))
+  assert(!/<form|<input|<textarea|Enviar solicitação/.test(nodes.app.innerHTML))
+  assert(nodes.app.innerHTML.includes('Voltar ao início'))
+  run('welcome()')
+ }
+ assert.equal(run('calls'),0)
+ run("api=originalApi;guestGo('governanca')")
+ assert.match(nodes.app.innerHTML,/Fazer solicitação/)
+ assert(!nodes.app.innerHTML.includes('Seu nome'))
+ run("guestGo('solicitacao')");assert.match(nodes.app.innerHTML,/Seu nome/)
+ console.log('OK · central, governança, páginas em breve sem envio e retorno ao início')
  if(file.includes('Hospede')){
  run("simulate('guest',{items:[{item:'Toalha'}]});simStart-=13000;followKey='x'")
  await run('pollGuest()');assert.match(nodes.tracking.innerHTML,/Ana/);assert.match(nodes.tracking.innerHTML,/Previsão de entrega/)
+ run("track('sample');welcome()")
+ assert.match(nodes.app.innerHTML,/Acompanhar meu pedido/)
+ run("guestGo('acompanhamento')")
+ await run('pollGuest()')
+ assert.match(nodes.tracking.innerHTML,/Ana/)
+ run("restartGuest()")
+ assert(!nodes.app.innerHTML.includes('Acompanhar meu pedido'))
+ 
  }
  }
  console.log('OK · telas da equipe e do hóspede em DOM simulado')
