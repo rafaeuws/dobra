@@ -51,8 +51,9 @@ async function simulate(path,b){
  check(!user.pending||path==='account'&&b.action==='password')
  if(path==='account'){
   const self=b.action==='password'
-  check(self||user.role==='admin')
+  check(self||user.role==='admin'||user.role==='ger'&&b.action==='edit')
   let a=self?user:demoStaff.find(a=>a.id===b.id)
+  if(!self&&user.role==='ger')check(canEdit(user,a)&&b.role!=='admin')
   if(self)check(await demoHash(b.current,a.salt)===a.hash,'Senha atual incorreta.')
   else{
    check(/^[a-z0-9._-]{2,32}$/.test(b.id)&&!['guest','admin'].includes(b.id),'Login inválido.')
@@ -65,7 +66,7 @@ async function simulate(path,b){
   if(self)viewer=''
   return {}
  }
- if(path==='list')return {u:user,staff:demoStaff.filter(a=>a.enabled||user.role==='admin'),now:Date.now(),rows:structuredClone(data.filter(t=>reception(user)||t.released&&(supervisor(user)||t.state===1||t.state===2&&t.owner===user.id))).map(t=>{if(user.role==='cam'&&t.state===1)t.guestName=(t.guestName||'').trim().split(/\s+/)[0];else if(user.role==='sg')delete t.guestName;return t})}
+ if(path==='list')return {u:user,staff:demoStaff.filter(a=>a.enabled||management(user)),now:Date.now(),rows:structuredClone(data.filter(t=>reception(user)||t.released&&sector(t)===unit(user)&&(supervisor(user)||t.state===1||t.state===2&&t.owner===user.id))).map(t=>{if(mobileRole(user)&&t.state===1)t.guestName=(t.guestName||'').trim().split(/\s+/)[0];else if(!reception(user)&&lead(user))delete t.guestName;return t})}
  if(path==='action'){change(user,data.find(t=>t.id===b.id),b,demoStaff);persist();return {}}
  const t=create(user,b,data[0].id+1)
  data.unshift(t);persist();return {id:t.id}

@@ -1,10 +1,22 @@
 let followKey='',followTimer,simStart=0,storedTicket='',pollGeneration=0
+const inquiries={governanca:'',manutencao:''}
+let department='governanca'
+const storageKey=d=>d==='manutencao'?'dobra-repair':'dobra-follow'
+const trackingRoute=d=>d==='manutencao'?'acompanhar-reparo':'acompanhamento'
 const services={
  governanca:{title:'Governança',subtitle:'Toalhas, itens de higiene e arrumação do quarto',symbol:'<rect x="4" y="18" width="32" height="8" rx="4"/><rect x="4" y="26" width="32" height="8" rx="4"/><path d="M9 22h17M9 30h17M24 18H12a4 4 0 0 1 0-8h9M30 3l1.8 5.2L37 10l-5.2 1.8L30 17l-1.8-5.2L23 10l5.2-1.8Z"/>'},
- manutencao:{title:'Manutenção',subtitle:'Reparos no apartamento e nos equipamentos',info:'Em breve, você poderá pedir reparos no apartamento por aqui. Se algo precisar de conserto agora, avise a recepção.',symbol:'<path d="M34 8a10 10 0 0 1-12 13L10 34a4 4 0 1 1-5-6l13-12A10 10 0 0 1 31 4l-7 7 5 4z"/><circle cx="8" cy="31" r="1"/>'},
+ manutencao:{title:'Manutenção',subtitle:'Reparos no apartamento e nos equipamentos',symbol:'<path d="M34 8a10 10 0 0 1-12 13L10 34a4 4 0 1 1-5-6l13-12A10 10 0 0 1 31 4l-7 7 5 4z"/><circle cx="8" cy="31" r="1"/>'},
  'room-service':{title:'Room Service',subtitle:'Refeições e bebidas no quarto',info:'Em breve, você poderá consultar o cardápio e fazer pedidos por aqui. Para saber quais opções estão disponíveis hoje, fale com a recepção.',symbol:'<path d="M5 26a15 15 0 0 1 30 0M2 26h36l-4 5H6zM17 7h6M20 7v4M10 21q1-4 6-6"/>'}
 }
 const guestStyles=`<style>
+.guestHead{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:16px}
+.guestHead .brand{margin:0}
+.guestHead .language{display:flex;gap:5px;align-items:center;color:#12594f;border:1px solid #c6dedb;border-radius:13px;background:white;padding-left:10px;position:relative}
+.guestHead .language svg{position:absolute;pointer-events:none}
+.guestHead .language select{margin:0;min-height:44px;cursor:pointer;color:inherit;border:0;padding:7px 4px 7px 25px;background:transparent;font-size:15px}
+#tracking .flex{gap:8px;flex-wrap:wrap}
+#tracking b{overflow-wrap:anywhere}
+
 .hub{width:min(92%,600px);margin:clamp(16px,4vh,42px) auto 36px;color:#123c3b}
 .hub .brand{font-size:23px;margin:0 0 16px}
 .hub .brand svg{height:30px;width:30px}
@@ -18,9 +30,9 @@ const guestStyles=`<style>
 .hub .service{display:grid;grid-template-columns:60px 1fr 18px;justify-items:start;gap:15px;width:100%;text-align:left;padding:19px 18px;border-radius:18px;background:white;border:1px solid #dbe5e5;box-shadow:0 3px 12px #153b3706;color:#173c3a}
 .hub .service:hover,.hub .service:focus-visible{border-color:#157a69;background:#fbfffd}
 .hub .service.governanca{border-color:#7fc6b3}
-.hub .symbol{height:60px;width:60px;border-radius:18px;display:grid;place-items:center;background:#daf4ea;color:#086e5c}
-.hub .symbol svg{height:38px;width:38px}
-.hub .manutencao .symbol{color:#416794;background:#e6effb}
+.symbol{height:60px;width:60px;border-radius:18px;display:grid;place-items:center;background:#daf4ea;color:#086e5c}
+.symbol svg{height:38px;width:38px}
+.manutencao .symbol{color:#416794;background:#e6effb}
 .hub .room-service .symbol{color:#9c561d;background:#ffeed9}
 .hub .service b{font-size:18px;letter-spacing:-.3px}
 .hub .service small{font-size:14px;line-height:1.35;margin-top:4px;color:#526965}
@@ -33,7 +45,7 @@ const guestStyles=`<style>
 .hub .resume{margin:14px auto 0}
 .hub .hint{text-align:center;font-size:14px;color:#526965;margin:20px 0}
 .hubback{margin:0 0 12px;padding-left:0;min-height:44px}
-@media(max-width:520px){.hub .intro{padding:22px 18px}.hub .intro p{font-size:15px;max-width:75%}.hub .service{padding:15px 12px;grid-template-columns:46px 1fr 16px;gap:10px}.hub .symbol{width:46px;height:46px;border-radius:14px}.hub .symbol svg{width:31px;height:31px}.hub .service b{font-size:17px}.hub .service small{font-size:13px}.hub .service .flex{column-gap:7px}.hub .intro .tagArt{right:-1%}.hub .stamp{padding:2px 7px}}
+@media(max-width:520px){.hub .intro{padding:22px 18px}.hub .intro p{font-size:15px;max-width:75%}.hub .service{padding:15px 12px;grid-template-columns:46px 1fr 16px;gap:10px}.symbol{width:46px;height:46px;border-radius:14px}.symbol svg{width:31px;height:31px}.hub .service b{font-size:17px}.hub .service small{font-size:13px}.hub .service .flex{column-gap:7px}.hub .intro .tagArt{right:-1%}.hub .stamp{padding:2px 7px}}
 @media(max-width:360px){.hub .intro .tagArt{display:none}.hub .intro p{max-width:100%}}
 </style>`
 const tagArt=`<svg class="tagArt" viewBox="0 0 145 180" fill="none" aria-hidden="true">
@@ -48,7 +60,7 @@ const hubBack='<button class="plain hubback" onclick="welcome()">← Voltar ao i
 function guestHub(){
  const buttons=Object.entries(services).map(([key,s])=>`<button type="button" class="service ${key}" onclick="guestGo('${key}')">${serviceIcon(s)}<span><span class="flex wrap"><b>${s.title}</b>${s.info?'<span class="stamp">Em breve</span>':''}</span><small>${s.subtitle}</small></span>${icon('arrow')}</button>`).join('')
  guestView(`<div class="intro">${tagArt}<div class="eyebrow">Central do hóspede</div><h1>Boas-vindas!</h1><p>Aqui você encontra, em um só lugar, os serviços de que precisa durante a sua hospedagem.</p></div>
- ${storedTicket?'<button class="resume primary" onclick="guestGo(\'acompanhamento\')">Acompanhar meu pedido</button>':''}
+ ${Object.keys(inquiries).filter(d=>inquiries[d]).map(d=>`<button class="resume primary" onclick="guestGo('${trackingRoute(d)}')">${d==='manutencao'?'Acompanhar meu reparo':'Acompanhar meu pedido · Governança'}</button>`).join('')}
  <h2>Como podemos ajudar?</h2><div class="choices">${buttons}</div>
  <p class="hint">Precisa de ajuda agora? Fale com a recepção.</p>`,true)
 }
@@ -59,22 +71,34 @@ function coming(key){
 function welcome(){guestGo('inicio')}
 function guestGo(to,mode='push'){
  clearTimeout(followTimer);followKey='';pollGeneration++
- const pages=['inicio','governanca','manutencao','room-service','solicitacao','acompanhamento']
- if(!pages.includes(to)||to==='acompanhamento'&&!storedTicket)to='inicio'
- if(to==='solicitacao'&&storedTicket)to='acompanhamento'
+ const pages=['inicio','governanca','manutencao','room-service','reparo','acompanhar-reparo','solicitacao','acompanhamento']
+ department=['manutencao','reparo','acompanhar-reparo'].includes(to)?'manutencao':'governanca'
+ storedTicket=inquiries[department]
+ if(!pages.includes(to)||to===trackingRoute(department)&&!storedTicket)to='inicio'
+ if(['solicitacao','reparo'].includes(to)&&storedTicket)to=trackingRoute(department)
  if(standalone&&typeof history!=='undefined'){
   const hash=to==='inicio'?'':'#'+to
   if(location.hash!==hash)try{history[mode==='push'?'pushState':'replaceState']({},'',location.pathname+location.search+hash)}catch{}
  }
  if(to==='governanca')housekeeping()
- else if(to==='solicitacao')guestForm()
- else if(to==='acompanhamento')showTicket()
+ else if(to==='manutencao')maintenance()
+ else if(to==='solicitacao'||to==='reparo')guestForm()
+ else if(to===trackingRoute(department))showTicket()
  else if(to==='inicio')guestHub()
  else coming(to)
- if(standalone&&typeof document!=='undefined')document.title=(services[to]?.title||({inicio:'Central do hóspede',solicitacao:'Seu pedido',acompanhamento:'Acompanhar pedido'})[to])+' · Dobra'
+ guestTitle=(services[to]?.title||({reparo:'Solicitar reparo','acompanhar-reparo':'Acompanhar reparo',inicio:'Central do hóspede',solicitacao:'Seu pedido',acompanhamento:'Acompanhar pedido'})[to])
+ localizeGuest()
  globalThis.scrollTo?.(0,0)
 }
 if(standalone)globalThis.addEventListener?.('popstate',()=>guestGo(location.hash.slice(1)||'inicio','replace'))
+function maintenance(){
+ guestView(`<div class="manutencao">${serviceIcon(services.manutencao)}</div>
+ <h1>Manutenção</h1><p>Algo no apartamento não está funcionando? Informe o problema para que nossa equipe possa ajudar.</p>
+ <p>Você pode solicitar reparos no ar-condicionado, chuveiro, iluminação, fechadura, TV e outros itens do quarto.</p>
+ <div class="notice">Em caso de risco ou urgência, ligue imediatamente para a recepção.</div>
+ <button class="primary" onclick="guestGo('${storedTicket?'acompanhar-reparo':'reparo'}')">${storedTicket?'Acompanhar meu reparo':'Solicitar reparo'} →</button>
+ <small>A recepção confirma a hospedagem. Você acompanha o responsável e o horário previsto nesta página.</small>`)
+}
 function housekeeping(){
  guestView(`<div class="welcome">
  <svg viewBox="0 0 300 140" style="width:100%;height:135px" aria-hidden="true">
@@ -94,20 +118,20 @@ function housekeeping(){
  <small>Se precisar de ajuda urgente, ligue para a recepção.</small>`)
 }
 function guestView(body,hub=false){
- app.innerHTML=guestStyles+'<section class="center'+(hub?' hub':'')+'">'+brand+(hub?body:hubBack+'<div class="card stack">'+body+'</div>')+
+ app.innerHTML=guestStyles+'<section class="center'+(hub?' hub':'')+'">'+languageMenu()+(hub?body:hubBack+'<div class="card stack">'+body+'</div>')+
  (demo?'<p style="margin:15px 0;text-align:center">Demonstração · Nenhum pedido real será enviado.</p>'+(standalone?'':'<button onclick="backTeam()">Voltar à equipe</button>'):'')+'</section>'
 }
 function guestForm(){
- guestView('<div class="flex sp"><h2>Seu pedido</h2><button class="plain" onclick="guestGo(&quot;governanca&quot;)">Voltar</button></div>'+requestForm(true))
+ guestView(`<div class="flex sp"><h2>${department==='manutencao'?'Solicitar reparo':'Seu pedido'}</h2><button class="plain" onclick="guestGo('${department}')">Voltar</button></div>`+requestForm(true,department))
 }
 function remember(k){
- storedTicket=k
+ storedTicket=inquiries[department]=k
  if(demo)return
- try{if(k)sessionStorage.setItem('dobra-follow',k);else sessionStorage.removeItem('dobra-follow')}catch{}
+ try{if(k)sessionStorage.setItem(storageKey(department),k);else sessionStorage.removeItem(storageKey(department))}catch{}
 }
 function restartGuest(){remember('');guestGo('inicio','replace')}
-function track(key){
- remember(key);guestGo('acompanhamento','replace')
+function track(key,d='governanca'){
+ department=d;remember(key);guestGo(trackingRoute(d),'replace')
 }
 function showTicket(){
  followKey=storedTicket
@@ -120,35 +144,35 @@ async function pollGuest(){
  try{
   const t=await api('status',{key:k})
   if(generation!==pollGeneration||k!==followKey||!$('tracking'))return
-  const active=t.state<3,late=active&&t.now>t.eta
-  const titles=['Pedido recebido','Aguardando a equipe','Em atendimento','Entrega finalizada','Atendimento concluído','Pedido cancelado']
-  const descriptions=['A recepção está conferindo os dados da hospedagem.','A recepção confirmou seu pedido. Aguardamos o aceite da governança.','A equipe já assumiu seu atendimento.','Se faltou algo, fale com a recepção.','Obrigado por se hospedar conosco!','Para mais informações, entre em contato com a recepção.']
-  const hour=ms=>new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})
-  const date=ms=>new Date(ms).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'})
+  const repair=t.sector==='manutencao',active=t.state<3,late=active&&t.now>t.eta
+  const titles=['Pedido recebido','Aguardando a equipe','Em atendimento',repair?'Reparo finalizado':'Entrega finalizada','Atendimento concluído','Pedido cancelado']
+  const descriptions=['A recepção está conferindo os dados da hospedagem.','A recepção confirmou seu pedido. Aguardamos o aceite da '+(repair?'manutenção.':'governança.'),'A equipe já assumiu seu atendimento.',repair?'Se o problema persistir, fale com a recepção.':'Se faltou algo, fale com a recepção.','Obrigado por se hospedar conosco!','Para mais informações, entre em contato com a recepção.']
+  const hour=ms=>new Date(ms).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})
+  const date=ms=>new Date(ms).toLocaleDateString(locale(),{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'})
   const when=ms=>(date(ms)!==date(t.now)?date(ms)+' · ':'')+hour(ms)
-  const line=(label,value)=>'<div class="flex sp"><span>'+label+'</span><b>'+value+'</b></div>'
-  $('tracking').innerHTML=`<small>Protocolo #${t.id} · ${date(t.created)}</small><h1>${titles[t.state]}</h1>
+  const line=(label,value)=>'<div class="flex sp"><span>'+tr(label)+'</span><b>'+value+'</b></div>'
+  $('tracking').innerHTML=`<small>${tr(repair?'Manutenção':'Governança')} · ${tr('Protocolo')} #${t.id} · ${date(t.created)}</small><h1>${tr(titles[t.state])}</h1>
   <div class="steps">${[0,1,2,3].map(i=>'<i class="'+(t.state!==5&&t.state>=i?'filled':'')+'"></i>').join('')}</div>
-  ${t.reopened&&active?'<div class="notice">A recepção reabriu seu chamado para dar continuidade ao atendimento.</div>':''}
-  <p>${descriptions[t.state]}</p>
-  ${t.items?.length?'<div><small>Seu pedido</small><b>'+t.items.map(i=>esc(i.qty)+' × '+esc(i.item)).join(' · ')+'</b></div>':''}
+  ${t.reopened&&active?'<div class="notice">' +tr('A recepção reabriu seu chamado para dar continuidade ao atendimento.')+'</div>':''}
+  <p>${tr(descriptions[t.state])}</p>
+  ${t.items?.length?'<div><small>' +tr('Seu pedido')+'</small><b>'+t.items.map(i=>(repair?'':esc(i.qty)+' × ')+esc(tr(i.item))).join(' · ')+'</b></div>':''}
   ${line('Pedido enviado',when(t.created))}
   ${t.accepted?line('Aceite inicial',esc(t.initial)+' · '+when(t.accepted))+line('Responsável atual',esc(t.owner))+(t.since!==t.accepted?line('Reatribuído às',when(t.since)):'')+(t.by!==t.owner&&t.since!==t.accepted?line('Atribuído por',esc(t.by)):''):''}
-  ${t.done?line('Entregue às',when(t.done)):''}
-  ${active?'<div class="notice">'+(late?'<b>O horário previsto já passou.</b><p>Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.</p>':'<small>Previsão de entrega</small><h1>'+when(t.eta)+'</h1><p>Em cerca de '+Math.max(1,Math.ceil((t.eta-t.now)/60000))+' min · horário de Brasília</p>')+'</div>':''}
-  <small>Atualizado às ${hour(t.now)}${active?' · Atualização automática':''}</small>`
+  ${t.done?line(repair?'Concluído às':'Entregue às',when(t.done)):''}
+  ${active?'<div class="notice">'+(late?'<b>' +tr('O horário previsto já passou.')+'</b><p>' +tr('Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.')+'</p>':'<small>'+tr(repair?'Previsão de atendimento':'Previsão de entrega')+'</small><h1>'+when(t.eta)+'</h1><p>' +tr('Em cerca de')+' '+Math.max(1,Math.ceil((t.eta-t.now)/60000))+' min · '+tr('horário de Brasília')+'</p>')+'</div>':''}
+  <small>${tr('Atualizado às')} ${hour(t.now)}${active?' · '+tr('Atualização automática'):''}</small>`
   if(t.state===5)return
   if(t.state===4){followTimer=setTimeout(pollGuest,30000);return}
  }catch(e){
   if(generation!==pollGeneration||k!==followKey||!$('tracking'))return
-  $('tracking').innerHTML='<p>'+esc(e.message)+'</p><button onclick="clearTimeout(followTimer);pollGuest()">Atualizar</button>'
+  $('tracking').innerHTML='<p>'+esc(guestError(e.message))+'</p><button onclick="clearTimeout(followTimer);pollGuest()">' +tr('Atualizar')+'</button>'
   if(e.message.includes('expirado')||e.message.includes('não encontrado'))return
  }
  followTimer=setTimeout(pollGuest,5000)
 }
 function openGuest(){
- let k=''
- try{k=sessionStorage.getItem('dobra-follow')}catch{}
- if(!demo&&/^[0-9a-f]{32}$/i.test(k||''))storedTicket=k
+ if(!demo)for(const d of Object.keys(inquiries)){
+  try{const k=sessionStorage.getItem(storageKey(d));if(/^[0-9a-f]{32}$/i.test(k||''))inquiries[d]=k}catch{}
+ }
  guestGo((location.hash||'').slice(1)||'inicio','replace')
 }

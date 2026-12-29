@@ -1,7 +1,7 @@
 'use strict'
 const http=require('node:http'),fs=require('node:fs'),crypto=require('node:crypto')
 const {promisify}=require('node:util')
-const {create,change,reception,supervisor,check,publicStatus}=require('./rules')
+const {management,canEdit,mobileRole,unit,sector,create,change,reception,supervisor,check,publicStatus}=require('./rules')
 process.umask(0o077)
 const {init,read,transaction}=require('./db')
 const decode=x=>typeof x==="string"?JSON.parse(x):x
@@ -40,7 +40,7 @@ async function limit(key,max,ms){
 }
 async function manage(u,b,token){
  const self=b.action==='password'
- check(self||u.role==='admin')
+ check(self||u.role==='admin'||u.role==='ger'&&b.action==='edit')
  const id=self?u.id:b.id
  check(typeof id==='string'&&/^[a-z0-9._-]{2,32}$/.test(id)&&id!=='guest'&&(self||id!=='admin'),'Login inválido ou reservado.')
  if(!self)check(id!==u.id,'Para sua conta, use Trocar senha.')
@@ -54,16 +54,17 @@ async function manage(u,b,token){
  const pair=self||b.action==='create'||b.password?await secret(b.password):null
  return transaction(async q=>{
   check((await session(q,token))?.role===u.role)
-  const old=await q.one('SELECT role,revision,hash FROM users WHERE id=?',id)
+  const old=await q.one('SELECT id,role,revision,hash FROM users WHERE id=?',id)
   if(self){
    check(previous.hash===old.hash)
    await q.all('UPDATE users SET salt=?,hash=?,revision=revision+1 WHERE id=?',...pair,id)
   }else{
-   check(typeof b.name==='string'&&b.name.trim()&&b.name.length<=60&&['rec','sr','sg','cam','admin'].includes(b.role),'Confira o nome e o perfil.')
+   check(typeof b.name==='string'&&b.name.trim()&&b.name.length<=60&&['rec','sr','sg','cam','tec','sm','ger','admin'].includes(b.role),'Confira o nome e o perfil.')
    if(b.action==='create'){
     check(!old,'Este login já está em uso.')
     await q.all('INSERT INTO users(id,name,role,salt,hash) VALUES(?,?,?,?,?)',id,b.name.trim(),b.role,...pair)
    }else{
+    check(canEdit(u,old)&&(u.role==='admin'||b.role!=='admin'))
     check(b.action==='edit'&&old&&old.revision===b.revision&&typeof b.enabled==='boolean')
     if(old.role==='admin'&&(!b.enabled||b.role!=='admin')){
      check(await q.one("SELECT id FROM users WHERE role='admin' AND enabled=1 AND id<>?",id),'Mantenha ao menos um administrador ativo.')
@@ -150,19 +151,19 @@ async function serve(req,res){
  if(url==='/list'){
   const version=digest(JSON.stringify([u,await read.one('SELECT v FROM changes WHERE id=1')]))
   if(b.version===version)return send({same:true,now:Date.now()})
-  if(u.role==='cam'){
-   const mine=await read.all("SELECT doc FROM tickets WHERE (doc->>'released') IS NOT NULL AND (CAST(doc->>'state' AS INTEGER)=1 OR (CAST(doc->>'state' AS INTEGER)=2 AND doc->>'owner'=?)) ORDER BY id DESC",u.id)
-   const rows=mine.map(({doc})=>{
-    const {id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName=''}=decode(doc)
-    return {id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName:state===1?guestName.trim().split(/\s+/)[0]:guestName}
+  if(mobileRole(u)){
+   const mine=await read.all("SELECT doc FROM tickets WHERE COALESCE(doc->>'sector','governanca')=? AND (doc->>'released') IS NOT NULL AND (CAST(doc->>'state' AS INTEGER)=1 OR (CAST(doc->>'state' AS INTEGER)=2 AND doc->>'owner'=?)) ORDER BY id DESC",unit(u),u.id)
+   const rows=mine.map(({doc})=>decode(doc)).filter(t=>sector(t)===unit(u)).map(t=>{
+    const {id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName=''}=t
+    return {sector:sector(t),id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName:state===1?guestName.trim().split(/\s+/)[0]:guestName}
    })
    return send({u,staff:[],contacts,rows,now:Date.now(),version})
   }
-  const team=await staff(read,u.role==='admin')
-  const where=reception(u)?'':" WHERE CAST(doc->>'state' AS INTEGER) BETWEEN 1 AND "+(supervisor(u)?5:2)+" AND (doc->>'released') IS NOT NULL"
-  const rows=(await read.all('SELECT doc FROM tickets'+where+' ORDER BY id DESC')).map(({doc})=>{
-   const t=decode(doc);if(!reception(u))delete t.guestName;return t})
-  if(u.role!=='admin'){
+  const team=(await staff(read,management(u))).filter(a=>reception(u)||unit(a)===unit(u)&&!reception(a))
+  const where=reception(u)?'':" WHERE CAST(doc->>'state' AS INTEGER) BETWEEN 1 AND "+(supervisor(u)?5:2)+" AND (doc->>'released') IS NOT NULL AND COALESCE(doc->>'sector','governanca')=?"
+  const rows=(await read.all('SELECT doc FROM tickets'+where+' ORDER BY id DESC',...(reception(u)?[]:[unit(u)]))).map(({doc})=>{
+   const t=decode(doc);if(!reception(u))delete t.guestName;return t}).filter(t=>reception(u)||sector(t)===unit(u))
+  if(!management(u)){
    const historical=new Set(rows.flatMap(t=>[t.owner,t.finisher]).filter(Boolean))
    for(const person of team)historical.delete(person.id)
    if(historical.size){
@@ -187,7 +188,7 @@ async function serve(req,res){
   }
   check(url==='/action'&&Number.isInteger(b.id))
   const found=await q.one('SELECT doc FROM tickets WHERE id=?',b.id)
-  const input=u.role==='cam'?{action:b.action,rev:b.rev}:b
+  const input=mobileRole(u)?{action:b.action,rev:b.rev}:b
   const t=change(u,decode(found?.doc||'null'),input,b.action==='assign'?await staff(q):[])
   await q.all('UPDATE tickets SET doc=? WHERE id=?',JSON.stringify(t),t.id)
   await bump(q);return {id:t.id}

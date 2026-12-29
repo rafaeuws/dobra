@@ -14,7 +14,7 @@ async function ready(){for(let i=0;i<140;i++){try{if((await fetch(base)).ok)retu
 async function tests(){
  let server
  try{
- const people={ra:'rec',br:'sr',ca:'cam',da:'cam',su:'sg'}
+ const people={ra:'rec',br:'sr',ca:'cam',da:'cam',su:'sg',te:'tec',tt:'tec',ms:'sm',ge:'ger'}
  server=open();await ready()
  const adminPassword=crypto.randomUUID()
  const changePW=(who,current,password,code=200,repeat=password)=>call(who,'account',{action:'password',current,password,repeat},code)
@@ -154,6 +154,69 @@ async function tests(){
  const unnamed=await call('ra','new',{...b,key:crypto.randomUUID().replaceAll('-',''),name:''})
  assert.equal((await list('ra'))[0].guestName,'')
  assert.equal((await list('ca'))[0].id,unnamed.id)
+ const repair={...b,key:crypto.randomUUID().replaceAll('-',''),sector:'manutencao',items:[{item:'Vazamento de água',qty:1}]}
+ await call('x','guest',{...repair,items:b.items},400)
+ await call('x','guest',{...repair,sector:'governanca'},400)
+ await call('x','guest',{...repair,sector:'room-service'},400)
+ await call('x','guest',{...repair,items:[{item:'Outros',qty:1}]},400)
+ const job=await call('x','guest',repair)
+ const repairAct=(u,action,rev,status=200,opts={})=>call(u,'action',{id:job.id,action,rev,...opts},status)
+ assert.equal((await list('te')).length,0)
+ assert.equal((await list('ms')).length,0)
+ await repairAct('te','take',1,400)
+ await repairAct('ra','validate',1,200,{verified:true})
+ assert.equal((await list('te'))[0].goal,10)
+ assert((await list('te'))[0].urgent)
+ assert(!(await list('su')).some(t=>t.id===job.id))
+ assert(!(await list('ca')).some(t=>t.id===job.id))
+ await repairAct('su','take',2,400)
+ await repairAct('ca','take',2,400)
+ await repairAct('ms','assign',2,400,{to:'ca'})
+ await call('te','action',{id:unnamed.id,action:'take',rev:1},400)
+ const race=await Promise.all(['te','tt','ms'].map(u=>repairAct(u,'take',2,null)))
+ assert.equal(race.filter(x=>x.id).length,1)
+ const owner=(await list('ms'))[0].owner
+ const dest=owner==='te'?'tt':'te'
+ await repairAct('ms','assign',3,200,{to:dest})
+ await repairAct('su','finish',4,400)
+ await repairAct('ms','eta',4,200,{minutes:27})
+ const publicView=await call('x','status',{key:repair.key})
+ assert.equal(publicView.owner,dest)
+ assert.equal(publicView.sector,'manutencao')
+ assert(Math.abs(publicView.eta-Date.now()-27*60000)<5000)
+ await repairAct(dest,'finish',5)
+ await repairAct('ra','close',6)
+ await repairAct('ra','reopen',7,200,{note:'Persistiu'})
+ await repairAct('ms','take',8)
+ await repairAct('ms','finish',9)
+ assert.equal((await list('ms'))[0].returns,1)
+ console.log('OK · manutenção, isolamento entre equipes, prioridade, aceite simultâneo, reatribuição, previsão, conclusão e reabertura')
+ await call('ge','account',employee('outra','rec'),400)
+ await call('ge','account',edit('xadmin','rec',5),400)
+ await call('ge','account',edit('ge','admin',2),400)
+ await call('ge','account',edit('tt','admin',2),400)
+ await call('ge','account',edit('tt','tec',2,false))
+ await call('tt','list',{},401)
+ await call('ge','account',edit('tt','tec',3,true))
+ for(const who of ['ge','ad']){
+  for(const [body,to] of [[b,'ca'],[repair,'te']]){
+   const {id}=await call(who,'guest',{...body,key:crypto.randomUUID().replaceAll('-','')})
+   const move=(action,rev,opts={})=>call(who,'action',{action,id,rev,...opts})
+   await call(who,'action',{id,action:'take',rev:1},400)
+   await move('validate',1,{verified:true})
+   await move('take',2)
+   await move('assign',3,{to})
+   await move('eta',4,{minutes:45})
+   await move('comment',5,{note:'Acompanhado'})
+   await move('finish',6)
+   await move('close',7)
+   await move('reopen',8,{note:'Revisão'})
+   await move('cancel',9,{note:'Duplicidade'})
+  }
+  const direct=await call(who,'new',{...repair,key:crypto.randomUUID().replaceAll('-','')})
+  assert((await list(who)).some(t=>t.id===direct.id))
+ }
+ console.log('OK · gerente e administrador nos dois setores, cadastro e privilégios protegidos')
  console.log('OK · pedidos da recepção com e sem nome, nome após aceite')
  console.log('OK · sessões, perfis, validação, corrida com três aceites, reatribuição, fechamento, reabertura, admin, acompanhamento e reinício')
  }finally{server?.kill();fs.rmSync(dir,{recursive:true,force:true})}
@@ -249,7 +312,7 @@ async function demoTest(){
  assert(!nodes.app.innerHTML.includes('Seu nome'))
  assert.match(nodes.app.innerHTML,/Central do hóspede/)
  assert.equal((nodes.app.innerHTML.match(/class="service /g)||[]).length,3)
- assert.equal((nodes.app.innerHTML.match(/>Em breve</g)||[]).length,2)
+ assert.equal((nodes.app.innerHTML.match(/>Em breve</g)||[]).length,1)
  run('globalThis.originalApi=api;globalThis.calls=0;api=()=>{calls++;throw Error("envio indevido")}')
  for(const [key,label] of [['manutencao','Manutenção'],['room-service','Room Service']]){
   run("guestGo('"+key+"')")
@@ -258,6 +321,8 @@ async function demoTest(){
   assert(nodes.app.innerHTML.includes('Voltar ao início'))
   run('welcome()')
  }
+ run("guestGo('manutencao');guestGo('reparo')")
+ assert.match(nodes.app.innerHTML,/Vazamento de água/)
  assert.equal(run('calls'),0)
  run("api=originalApi;guestGo('governanca')")
  assert.match(nodes.app.innerHTML,/Fazer solicitação/)
@@ -265,7 +330,7 @@ async function demoTest(){
  run("guestGo('solicitacao')");assert.match(nodes.app.innerHTML,/Seu nome/)
  console.log('OK · central, governança, páginas em breve sem envio e retorno ao início')
  if(file.includes('Hospede')){
- run("simulate('guest',{items:[{item:'Toalha'}]});simStart-=13000;followKey='x'")
+ run("simulate('guest',{key:'sample',items:[{item:'Toalha'}]});demoTickets.get('sample').created-=13000;followKey='sample'")
  await run('pollGuest()');assert.match(nodes.tracking.innerHTML,/Ana/);assert.match(nodes.tracking.innerHTML,/Previsão de entrega/)
  run("track('sample');welcome()")
  assert.match(nodes.app.innerHTML,/Acompanhar meu pedido/)

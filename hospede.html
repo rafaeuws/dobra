@@ -84,11 +84,38 @@ main>.page{width:100%;flex:1;margin:0 auto;padding-bottom:30px}
 .maidList .guestLabel{display:flex;gap:8px;align-items:center;color:#284f4b;font-size:16px;margin:7px 0 4px;overflow-wrap:anywhere}
 .maidList .finish{width:100%;min-height:54px;margin-top:14px;color:#fff;background:#174b47;border-color:#174b47;font-size:17px;touch-action:manipulation}
 .maidConfirm button{min-height:50px;font-size:16px}
+
+@media(prefers-reduced-motion:no-preference){
+ @keyframes arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+ @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+ .center,.maid,#view,dialog[open]{animation:arrive .21s ease-out}
+ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
+ .choices .service{animation:arrive .23s ease-out backwards}
+ .choices .service:nth-child(2){animation-delay:45ms}
+ .choices .service:nth-child(3){animation-delay:90ms}
+ button,.service,.shortcut,input,select,textarea{transition:background-color .16s,border-color .16s,box-shadow .16s,transform .14s}
+ button:not(:disabled):active{transform:scale(.985)}
+ @media(hover:hover){.service:hover,.shortcut:hover{transform:translateY(-2px);box-shadow:0 6px 16px #15384212}}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.serviceSelect{width:100%;max-width:100%;min-width:0}
+#problemFields,#problemFields label,form{min-width:0}
+#estimate:empty{display:none}
 </style>
 <div id="offline" role="alert"></div><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
 const standalone=true,demo=false;
 const catalog={'Toalha':15,'Papel higiênico':10,'Shampoo':15,'Condicionador':15,'Sabonete':15,'Lençol':20,'Cobertor':20,'Travesseiro':15,'Apartamento sujo':30,'Arrumação':40,'Outros':20}
+const repairs={
+ 'Climatização':{'Ar não esfria ou não liga':30,'Ar pingando ou com ruído':25},
+ 'Banheiro e água':{'Vazamento de água':10,'Sem água':15,'Chuveiro sem água quente':25,'Ducha ou torneira':25,'Descarga ou vaso sanitário':20,'Pia ou ralo entupido':25},
+ 'Energia e iluminação':{'Sem energia no quarto':10,'Lâmpada ou interruptor':20,'Tomada com defeito':15},
+ 'Portas e mobiliário':{'Porta ou fechadura':10,'Janela ou cortina':25,'Cama ou móvel danificado':30},
+ 'Equipamentos':{'TV ou controle remoto':20,'Wi-Fi':20,'Frigobar':30,'Cofre':20,'Telefone':20,'Secador de cabelo':20},
+ 'Outro problema':{'Outros':30}
+}
+const repairTimes=Object.assign({},...Object.values(repairs))
+const priorityRepairs=['Vazamento de água','Sem água','Sem energia no quarto','Porta ou fechadura','Tomada com defeito']
 const $=id=>document.getElementById(id),app=$('app'),modal=$('modal')
 const paths={logo:'M2 6 12 1l10 5-10 5z M2 11l10 5 10-5 M2 16l10 5 10-5',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',list:'M8 5H4v17h16V5h-4 M8 3h8v5H8z M8 13h8 M8 17h5',graph:'M4 20V10m8 10V4m8 16v-7',bell:'M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7 M10 21h4',plus:'M12 5v14M5 12h14',clock:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 6v6l4 2',ok:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M7 12l3 3 7-7',guest:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 6 0 0 1 16 0v2',arrow:'M9 6l6 6-6 6',menu:'M3 6h18M3 12h18M3 18h18',x:'M6 6l12 12M18 6 6 18',hotel:'M4 21V3h12v18M2 21h20M16 9h5v12M8 7h1m3 0h1M8 11h1m3 0h1M9 21v-5h3v5',target:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0'}
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="'+paths[k]+'"/></svg>'
@@ -103,28 +130,246 @@ async function api(path,b={}){
  if(!res.ok){const msg=await res.json().catch(()=>({}));throw Error(msg.error||'Serviço indisponível. Tente novamente.')}
  return res.json()
 }
-function requestForm(g){
- return `<form onsubmit="submitRequest(event,${g})"><input type="hidden" name="key" value="${key()}"><div class="${g?'pair':'stack'}">${g?'<label>Seu nome<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>':''}<label>Apartamento<input name="room" autocomplete="off" required inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="Ex. 304"></label>${g?'':'<label>Nome do hóspede (opcional)<input name="name" maxlength="80" autocomplete="off" placeholder="Ex. Ana Ferreira"></label>'}</div>
- <div><h3>O que você precisa?</h3><small>Escolha a quantidade de cada item.</small><div class="pair items">${Object.keys(catalog).map((k,i)=>'<label class="item">'+k+'<select name="q'+i+'">'+Array.from({length:i===8||i===9||i===10?2:11},(_,q)=>opt(q,q||'–',0)).join('')+'</select></label>').join('')}</div></div>
- <label>Observações<textarea name="note" maxlength="300" placeholder="Para Outros, descreva o pedido."></textarea></label>${g?'<small>A recepção confirmará os dados da hospedagem antes de encaminhar o pedido. Para urgências, ligue para a recepção.</small>':'<label><input type="checkbox" name="urgent"> Prioridade alta</label>'}
+function requestForm(g,department='governanca'){
+ const repair=department==='manutencao'
+ return `<form ${g?'novalidate':''} onsubmit="submitRequest(event,${g})"><input type="hidden" name="key" value="${key()}"> ${g?'<input type="hidden" name="sector" value="'+department+'">':'<label>Setor<select name="sector" onchange="switchDepartment(this)">'+opt('governanca','Governança',department)+opt('manutencao','Manutenção',department)+'</select></label>'}
+ <div class="${g?'pair':'stack'}">${g?'<label>Seu nome<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>':''}<label>Apartamento<input name="room" autocomplete="off" required inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="Ex. 304"></label>${g?'':'<label>Nome do hóspede (opcional)<input name="name" maxlength="80" autocomplete="off" placeholder="Ex. Ana Ferreira"></label>'}</div>
+ <div id="problemFields">${requestItems(repair)}</div>
+ <label>Observações<textarea name="note" maxlength="300" placeholder="${repair?'Ex. O ar liga, mas não esfria.':'Para Outros, descreva o pedido.'}"></textarea></label>${g?'<small>A recepção confirmará os dados da hospedagem antes de encaminhar o pedido. Para urgências, ligue para a recepção.</small>':'<label><input type="checkbox" name="urgent"> Prioridade alta</label>'}
  <div class="err" role="alert"></div><button class="primary">Enviar solicitação</button></form>`
+}
+function requestItems(repair){
+ if(!repair)return ` <div><h3>O que você precisa?</h3><small>Escolha a quantidade de cada item.</small><div class="pair items">${Object.keys(catalog).map((k,i)=>'<label class="item">'+k+'<select name="q'+i+'">'+Array.from({length:i===8||i===9||i===10?2:11},(_,q)=>opt(q,q||'–',0)).join('')+'</select></label>').join('')}</div></div>
+`
+ return `<label>O que precisa de reparo?
+ <select class="serviceSelect" name="problem" required onchange="describeIssue(this)">
+ <option value="">Escolha o problema</option>
+ ${Object.entries(repairs).map(([category,items])=>'<optgroup label="'+category+'">'+Object.keys(items).map(item=>opt(item,item,'')).join('')+'</optgroup>').join('')}
+ </select></label><small>Selecione o problema principal. Para “Outros”, descreva o defeito nas observações.</small>
+ <div class="notice" id="estimate" aria-live="polite"></div>`
+}
+function describeIssue(el){
+ const item=el.value
+ el.form.elements.note.required=item==='Outros'
+ const label=el.form.elements.sector.value==='manutencao'&&el.form.hasAttribute('novalidate')?tr:x=>x
+ $('estimate').textContent=item?(priorityRepairs.includes(item)?label('Prioridade alta')+' · ':'')+label('Prazo estimado de atendimento de')+' '+repairTimes[item]+' '+label('min. A equipe poderá atualizar a previsão.'):''
+}
+function switchDepartment(el){
+ $('problemFields').innerHTML=requestItems(el.value==='manutencao')
+ el.form.elements.note.required=false
+ el.form.elements.note.placeholder=el.value==='manutencao'?'Ex. O ar liga, mas não esfria.':'Para Outros, descreva o pedido.'
 }
 async function submitRequest(e,g){
  e.preventDefault();const f=e.target,b=Object.fromEntries(new FormData(f)),button=f.querySelector('button');button.disabled=true
- b.items=Object.keys(catalog).map((item,i)=>({item,qty:+b['q'+i]})).filter(x=>x.qty);b.urgent=!!b.urgent
+ b.items=b.sector==='manutencao'?[{item:b.problem,qty:1}]:Object.keys(catalog).map((item,i)=>({item,qty:+b['q'+i]})).filter(x=>x.qty);b.urgent=!!b.urgent
  try{
+ if(g){
+  if(b.name.trim().length<2||!/^\d{1,5}$/.test(b.room)||!Number(b.room))throw Error('Confira nome e apartamento.')
+  if(b.sector==='manutencao'&&!b.problem)throw Error('Escolha o problema')
+  if(!b.items.length)throw Error('Selecione pelo menos um item.')
+  if(b.items.some(i=>i.item==='Outros')&&!b.note.trim())throw Error('Especifique o pedido em Outros.')
+ }
  const result=await api(g?'guest':'new',b)
- if(g)track(b.key)
+ if(g)track(b.key,b.sector)
  else{modal.close();go(1);await refresh();toast('Solicitação #'+result.id+' criada.')}
- }catch(err){f.querySelector('.err').textContent=err.message;button.disabled=false}
+ }catch(err){const error=f.querySelector('.err');error.dataset.message=err.message;error.textContent=g?guestError(err.message):err.message;button.disabled=false}
 }
+// The server receives stable Portuguese catalog values. Only the guest labels change.
+const guestPhrases=new Map(`
+Central do hóspede|Guest services|Servicios para huéspedes
+Boas-vindas!|Welcome!|¡Te damos la bienvenida!
+Aqui você encontra, em um só lugar, os serviços de que precisa durante a sua hospedagem.|Everything you need during your stay, all in one place.|Aquí encontrarás en un solo lugar los servicios que necesitas durante tu estancia.
+Como podemos ajudar?|How can we help?|¿Cómo podemos ayudarte?
+Governança|Housekeeping|Limpieza
+Toalhas, itens de higiene e arrumação do quarto|Towels, toiletries and room cleaning|Toallas, artículos de higiene y limpieza de la habitación
+Manutenção|Maintenance|Mantenimiento
+Reparos no apartamento e nos equipamentos|Repairs to your room and its equipment|Reparaciones en la habitación y sus equipos
+Room Service|Room Service|Servicio a la habitación
+Refeições e bebidas no quarto|Meals and drinks in your room|Comidas y bebidas en tu habitación
+Em breve|Coming soon|Próximamente
+Em breve, você poderá consultar o cardápio e fazer pedidos por aqui. Para saber quais opções estão disponíveis hoje, fale com a recepção.|Soon you’ll be able to browse the menu and order here. For today’s options, please contact the front desk.|Pronto podrás consultar el menú y hacer pedidos aquí. Para conocer las opciones de hoy, contacta con recepción.
+Precisa de ajuda agora? Fale com a recepção.|Need help now? Contact the front desk.|¿Necesitas ayuda ahora? Contacta con recepción.
+Voltar ao início|Back to home|Volver al inicio
+Voltar|Back|Volver
+Voltar à equipe|Back to staff area|Volver al área del personal
+Demonstração · Nenhum pedido real será enviado.|Demo · No real requests will be sent.|Demostración · No se enviarán solicitudes reales.
+Acompanhar meu pedido · Governança|Track my housekeeping request|Seguir mi solicitud de limpieza
+Acompanhar meu pedido|Track my request|Seguir mi solicitud
+Acompanhar meu reparo|Track my repair|Seguir mi reparación
+Acompanhar pedido|Track request|Seguir solicitud
+Acompanhar reparo|Track repair|Seguir reparación
+Como podemos deixar sua estadia mais confortável?|How can we make your stay more comfortable?|¿Cómo podemos hacer que tu estancia sea más cómoda?
+Peça toalhas, itens de higiene ou a arrumação do quarto. Basta informar seu nome, o apartamento e o que precisa.|Request towels, toiletries or room cleaning. Tell us your name, room number and what you need.|Pide toallas, artículos de higiene o limpieza. Indica tu nombre, el número de habitación y lo que necesitas.
+A recepção vai confirmar sua hospedagem. Depois, acompanhe aqui quem assumiu o pedido e a previsão de entrega.|The front desk will verify your stay. You can then see who is handling your request and the estimated delivery time here.|Recepción confirmará tu estancia. Aquí podrás ver quién se encarga del pedido y la hora prevista de entrega.
+Fazer solicitação|Make a request|Hacer una solicitud
+Se precisar de ajuda urgente, ligue para a recepção.|For urgent help, call the front desk.|Si necesitas ayuda urgente, llama a recepción.
+Algo no apartamento não está funcionando? Informe o problema para que nossa equipe possa ajudar.|Something in your room isn’t working? Tell us what’s wrong so our team can help.|¿Algo no funciona en tu habitación? Cuéntanos el problema para que podamos ayudarte.
+Você pode solicitar reparos no ar-condicionado, chuveiro, iluminação, fechadura, TV e outros itens do quarto.|Request repairs for the air conditioning, shower, lights, door lock, TV or other items in your room.|Puedes solicitar reparaciones del aire acondicionado, la ducha, las luces, la cerradura, la TV y otros elementos de la habitación.
+Em caso de risco ou urgência, ligue imediatamente para a recepção.|If there’s a risk or an urgent problem, call the front desk immediately.|En caso de riesgo o urgencia, llama de inmediato a recepción.
+Solicitar reparo|Request a repair|Solicitar reparación
+A recepção confirma a hospedagem. Você acompanha o responsável e o horário previsto nesta página.|The front desk will verify your stay. This page shows who is handling your request and the estimated service time.|Recepción confirmará tu estancia. Aquí podrás ver quién se encarga de la reparación y la hora prevista.
+Seu pedido|Your request|Tu solicitud
+Seu nome|Your name|Tu nombre
+Apartamento|Room number|Habitación
+Ex. 304|e.g. 304|Ej. 304
+O que você precisa?|What do you need?|¿Qué necesitas?
+Escolha a quantidade de cada item.|Choose how many of each item you need.|Elige la cantidad de cada artículo.
+Toalha|Towel|Toalla
+Papel higiênico|Toilet paper|Papel higiénico
+Shampoo|Shampoo|Champú
+Condicionador|Conditioner|Acondicionador
+Sabonete|Soap|Jabón
+Lençol|Bed sheet|Sábana
+Cobertor|Blanket|Manta
+Travesseiro|Pillow|Almohada
+Apartamento sujo|Room is dirty|Habitación sucia
+Arrumação|Room cleaning|Limpieza de la habitación
+Outros|Other|Otros
+O que precisa de reparo?|What needs fixing?|¿Qué necesita reparación?
+Escolha o problema|Choose a problem|Elige el problema
+Selecione o problema principal. Para “Outros”, descreva o defeito nas observações.|Select the main issue. If you choose “Other”, describe the problem in the notes.|Elige el problema principal. Si seleccionas «Otros», describe el problema en las observaciones.
+Climatização|Air conditioning|Climatización
+Ar não esfria ou não liga|AC won’t cool or turn on|El aire no enfría o no enciende
+Ar pingando ou com ruído|AC leaking or noisy|El aire gotea o hace ruido
+Banheiro e água|Bathroom and water|Baño y agua
+Vazamento de água|Water leak|Fuga de agua
+Sem água|No running water|Sin agua
+Chuveiro sem água quente|No hot water in shower|Ducha sin agua caliente
+Ducha ou torneira|Shower or faucet|Ducha o grifo
+Descarga ou vaso sanitário|Toilet or flush|Inodoro o descarga
+Pia ou ralo entupido|Clogged sink or drain|Lavabo o desagüe obstruido
+Energia e iluminação|Power and lighting|Electricidad e iluminación
+Sem energia no quarto|No power in room|Sin luz en la habitación
+Lâmpada ou interruptor|Light bulb or switch|Bombilla o interruptor
+Tomada com defeito|Faulty power outlet|Enchufe defectuoso
+Portas e mobiliário|Doors and furniture|Puertas y muebles
+Porta ou fechadura|Door or lock|Puerta o cerradura
+Janela ou cortina|Window or curtain|Ventana o cortina
+Cama ou móvel danificado|Damaged bed or furniture|Cama o mueble dañado
+Equipamentos|Equipment|Equipos
+TV ou controle remoto|TV or remote control|TV o control remoto
+Frigobar|Minibar|Minibar
+Cofre|Safe|Caja fuerte
+Telefone|Telephone|Teléfono
+Secador de cabelo|Hair dryer|Secador de pelo
+Outro problema|Other issue|Otro problema
+Prioridade alta|High priority|Prioridad alta
+Prazo estimado de atendimento de|Estimated service time of|Tiempo estimado de atención de
+min. A equipe poderá atualizar a previsão.|min. The team may update this estimate.|min. El equipo podrá actualizar la previsión.
+Observações|Notes|Observaciones
+Ex. O ar liga, mas não esfria.|e.g. The AC turns on but doesn’t cool.|Ej. El aire enciende, pero no enfría.
+Para Outros, descreva o pedido.|For “Other”, describe your request.|Para «Otros», describe tu solicitud.
+A recepção confirmará os dados da hospedagem antes de encaminhar o pedido. Para urgências, ligue para a recepção.|The front desk will verify your stay before forwarding the request. For urgent help, call the front desk.|Recepción confirmará tu estancia antes de enviar la solicitud al equipo. Para urgencias, llama a recepción.
+Enviar solicitação|Send request|Enviar solicitud
+Consultando seu pedido…|Checking your request…|Consultando tu solicitud…
+Esta aba acompanha o pedido por até 48 horas. Em aparelhos compartilhados, encerre a consulta ao sair.|Track your request in this tab for up to 48 hours. On a shared device, stop tracking before you leave.|Puedes seguir tu solicitud en esta pestaña hasta 48 horas. En dispositivos compartidos, cierra el seguimiento al salir.
+Encerrar consulta e voltar|Stop tracking and go back|Cerrar seguimiento y volver
+Pedido recebido|Request received|Solicitud recibida
+Aguardando a equipe|Waiting for the team|En espera del equipo
+Em atendimento|In progress|En curso
+Reparo finalizado|Repair completed|Reparación finalizada
+Entrega finalizada|Delivery completed|Entrega finalizada
+Atendimento concluído|Service completed|Atención finalizada
+Pedido cancelado|Request canceled|Solicitud cancelada
+A recepção está conferindo os dados da hospedagem.|The front desk is verifying your stay.|Recepción está verificando tu estancia.
+A recepção confirmou seu pedido. Aguardamos o aceite da manutenção.|The front desk has confirmed your request. Maintenance has been notified.|Recepción confirmó tu solicitud y avisó a mantenimiento.
+A recepção confirmou seu pedido. Aguardamos o aceite da governança.|The front desk has confirmed your request. Housekeeping has been notified.|Recepción confirmó tu solicitud y avisó al equipo de limpieza.
+A equipe já assumiu seu atendimento.|Our team is handling your request.|El equipo ya está atendiendo tu solicitud.
+Se o problema persistir, fale com a recepção.|If the problem persists, contact the front desk.|Si el problema persiste, contacta con recepción.
+Se faltou algo, fale com a recepção.|If anything is missing, contact the front desk.|Si falta algo, contacta con recepción.
+Obrigado por se hospedar conosco!|Thank you for staying with us!|¡Gracias por alojarte con nosotros!
+Para mais informações, entre em contato com a recepção.|For more information, contact the front desk.|Para más información, contacta con recepción.
+A recepção reabriu seu chamado para dar continuidade ao atendimento.|The front desk reopened your request for follow-up.|Recepción reabrió tu solicitud para continuar la atención.
+Protocolo|Request|Solicitud
+Pedido enviado|Request sent|Solicitud enviada
+Aceite inicial|First accepted by|Aceptada por
+Responsável atual|Assigned to|Responsable actual
+Reatribuído às|Reassigned at|Reasignada a las
+Atribuído por|Assigned by|Asignada por
+Concluído às|Completed at|Finalizada a las
+Entregue às|Delivered at|Entregada a las
+O horário previsto já passou.|The estimated time has passed.|Ya pasó la hora prevista.
+Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.|We’re waiting for an updated estimate. Call the front desk if you need help.|Estamos esperando una nueva previsión. Si necesitas ayuda, llama a recepción.
+Previsão de atendimento|Estimated service time|Hora prevista de atención
+Previsão de entrega|Estimated delivery time|Hora prevista de entrega
+Em cerca de|In about|En unos
+horário de Brasília|Brasília time|hora de Brasilia
+Atualizado às|Updated at|Actualizado a las
+Atualização automática|Auto-refresh|Actualización automática
+Atualizar|Refresh|Actualizar
+Confira nome e apartamento.|Check your name and room number.|Comprueba tu nombre y número de habitación.
+Selecione pelo menos um item.|Select at least one item.|Selecciona al menos un artículo.
+Escolha pelo menos um item.|Choose at least one item.|Elige al menos un artículo.
+Especifique o pedido em Outros.|Please describe your request in the notes.|Describe tu solicitud en las observaciones.
+Especifique o pedido.|Describe your request.|Describe tu solicitud.
+Observação muito longa.|Your note is too long.|La observación es demasiado larga.
+Pedido não encontrado.|Request not found.|Solicitud no encontrada.
+Acompanhamento expirado. Consulte a recepção.|Tracking has expired. Please contact the front desk.|El seguimiento ha caducado. Contacta con recepción.
+Falha de conexão. Tente novamente.|Connection failed. Please try again.|Error de conexión. Inténtalo de nuevo.
+Serviço indisponível. Tente novamente.|Service unavailable. Please try again.|Servicio no disponible. Inténtalo de nuevo.
+Muitas tentativas. Aguarde alguns minutos.|Too many attempts. Please wait a few minutes.|Demasiados intentos. Espera unos minutos.
+Não foi possível processar o pedido.|We couldn’t process your request.|No pudimos procesar tu solicitud.
+`.trim().split('\n').map(row=>{const [pt,en,es]=row.split('|');return [pt,{pt,en,es}]}))
+let lang='pt'
+try{const saved=localStorage.getItem('dobra-language');if(['pt','en','es'].includes(saved))lang=saved}catch{}
+const tr=value=>guestPhrases.get(value)?.[lang]??value
+const locale=()=>({pt:'pt-BR',en:'en-US',es:'es-ES'})[lang]
+const guestError=message=>lang==='pt'||guestPhrases.has(message)?tr(message):tr('Não foi possível processar o pedido.')
+const originals=new WeakMap()
+let guestTitle=''
+function languageMenu(){
+ return `<div class="guestHead">${brand}<label class="language"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><select aria-label="Idioma / Language / Idioma" onchange="switchLanguage(this.value)">${[['pt','Português'],['en','English'],['es','Español']].map(([id,name])=>opt(id,name,lang)).join('')}</select></label></div>`
+}
+function localizeGuest(){
+ const root=app.querySelector?.('.center')
+ if(!root)return
+ root.lang=locale()
+ if(standalone){document.documentElement.lang=locale();document.title=tr(guestTitle)+' · Dobra'}
+ // Translate only interface text, never user input, option values or staff names.
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT)
+ for(let n=walker.nextNode();n;n=walker.nextNode()){
+  if(n.parentElement.closest('#tracking,textarea,.language,#estimate,.err'))continue
+  if(!originals.has(n))originals.set(n,n.nodeValue)
+  const source=originals.get(n),key=source.trim().replace(/^← /,'').replace(/ →$/,'')
+  if(guestPhrases.has(key))n.nodeValue=source.replace(key,tr(key))
+ }
+ for(const el of root.querySelectorAll('[placeholder],optgroup')){
+  const prop=el.tagName==='OPTGROUP'?'label':'placeholder'
+  if(!originals.has(el))originals.set(el,el[prop])
+  el[prop]=tr(originals.get(el))
+ }
+ const problem=root.querySelector('[name=problem]')
+ if(problem)describeIssue(problem)
+ const error=root.querySelector('.err')
+ if(error?.dataset.message)error.textContent=guestError(error.dataset.message)
+}
+function switchLanguage(value){
+ if(!['pt','en','es'].includes(value))return
+ lang=value
+ try{localStorage.setItem('dobra-language',lang)}catch{}
+ localizeGuest()
+ if(followKey){clearTimeout(followTimer);pollGuest()}
+}
+
 let followKey='',followTimer,simStart=0,storedTicket='',pollGeneration=0
+const inquiries={governanca:'',manutencao:''}
+let department='governanca'
+const storageKey=d=>d==='manutencao'?'dobra-repair':'dobra-follow'
+const trackingRoute=d=>d==='manutencao'?'acompanhar-reparo':'acompanhamento'
 const services={
  governanca:{title:'Governança',subtitle:'Toalhas, itens de higiene e arrumação do quarto',symbol:'<rect x="4" y="18" width="32" height="8" rx="4"/><rect x="4" y="26" width="32" height="8" rx="4"/><path d="M9 22h17M9 30h17M24 18H12a4 4 0 0 1 0-8h9M30 3l1.8 5.2L37 10l-5.2 1.8L30 17l-1.8-5.2L23 10l5.2-1.8Z"/>'},
- manutencao:{title:'Manutenção',subtitle:'Reparos no apartamento e nos equipamentos',info:'Em breve, você poderá pedir reparos no apartamento por aqui. Se algo precisar de conserto agora, avise a recepção.',symbol:'<path d="M34 8a10 10 0 0 1-12 13L10 34a4 4 0 1 1-5-6l13-12A10 10 0 0 1 31 4l-7 7 5 4z"/><circle cx="8" cy="31" r="1"/>'},
+ manutencao:{title:'Manutenção',subtitle:'Reparos no apartamento e nos equipamentos',symbol:'<path d="M34 8a10 10 0 0 1-12 13L10 34a4 4 0 1 1-5-6l13-12A10 10 0 0 1 31 4l-7 7 5 4z"/><circle cx="8" cy="31" r="1"/>'},
  'room-service':{title:'Room Service',subtitle:'Refeições e bebidas no quarto',info:'Em breve, você poderá consultar o cardápio e fazer pedidos por aqui. Para saber quais opções estão disponíveis hoje, fale com a recepção.',symbol:'<path d="M5 26a15 15 0 0 1 30 0M2 26h36l-4 5H6zM17 7h6M20 7v4M10 21q1-4 6-6"/>'}
 }
 const guestStyles=`<style>
+.guestHead{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:16px}
+.guestHead .brand{margin:0}
+.guestHead .language{display:flex;gap:5px;align-items:center;color:#12594f;border:1px solid #c6dedb;border-radius:13px;background:white;padding-left:10px;position:relative}
+.guestHead .language svg{position:absolute;pointer-events:none}
+.guestHead .language select{margin:0;min-height:44px;cursor:pointer;color:inherit;border:0;padding:7px 4px 7px 25px;background:transparent;font-size:15px}
+#tracking .flex{gap:8px;flex-wrap:wrap}
+#tracking b{overflow-wrap:anywhere}
+
 .hub{width:min(92%,600px);margin:clamp(16px,4vh,42px) auto 36px;color:#123c3b}
 .hub .brand{font-size:23px;margin:0 0 16px}
 .hub .brand svg{height:30px;width:30px}
@@ -138,9 +383,9 @@ const guestStyles=`<style>
 .hub .service{display:grid;grid-template-columns:60px 1fr 18px;justify-items:start;gap:15px;width:100%;text-align:left;padding:19px 18px;border-radius:18px;background:white;border:1px solid #dbe5e5;box-shadow:0 3px 12px #153b3706;color:#173c3a}
 .hub .service:hover,.hub .service:focus-visible{border-color:#157a69;background:#fbfffd}
 .hub .service.governanca{border-color:#7fc6b3}
-.hub .symbol{height:60px;width:60px;border-radius:18px;display:grid;place-items:center;background:#daf4ea;color:#086e5c}
-.hub .symbol svg{height:38px;width:38px}
-.hub .manutencao .symbol{color:#416794;background:#e6effb}
+.symbol{height:60px;width:60px;border-radius:18px;display:grid;place-items:center;background:#daf4ea;color:#086e5c}
+.symbol svg{height:38px;width:38px}
+.manutencao .symbol{color:#416794;background:#e6effb}
 .hub .room-service .symbol{color:#9c561d;background:#ffeed9}
 .hub .service b{font-size:18px;letter-spacing:-.3px}
 .hub .service small{font-size:14px;line-height:1.35;margin-top:4px;color:#526965}
@@ -153,7 +398,7 @@ const guestStyles=`<style>
 .hub .resume{margin:14px auto 0}
 .hub .hint{text-align:center;font-size:14px;color:#526965;margin:20px 0}
 .hubback{margin:0 0 12px;padding-left:0;min-height:44px}
-@media(max-width:520px){.hub .intro{padding:22px 18px}.hub .intro p{font-size:15px;max-width:75%}.hub .service{padding:15px 12px;grid-template-columns:46px 1fr 16px;gap:10px}.hub .symbol{width:46px;height:46px;border-radius:14px}.hub .symbol svg{width:31px;height:31px}.hub .service b{font-size:17px}.hub .service small{font-size:13px}.hub .service .flex{column-gap:7px}.hub .intro .tagArt{right:-1%}.hub .stamp{padding:2px 7px}}
+@media(max-width:520px){.hub .intro{padding:22px 18px}.hub .intro p{font-size:15px;max-width:75%}.hub .service{padding:15px 12px;grid-template-columns:46px 1fr 16px;gap:10px}.symbol{width:46px;height:46px;border-radius:14px}.symbol svg{width:31px;height:31px}.hub .service b{font-size:17px}.hub .service small{font-size:13px}.hub .service .flex{column-gap:7px}.hub .intro .tagArt{right:-1%}.hub .stamp{padding:2px 7px}}
 @media(max-width:360px){.hub .intro .tagArt{display:none}.hub .intro p{max-width:100%}}
 </style>`
 const tagArt=`<svg class="tagArt" viewBox="0 0 145 180" fill="none" aria-hidden="true">
@@ -168,7 +413,7 @@ const hubBack='<button class="plain hubback" onclick="welcome()">← Voltar ao i
 function guestHub(){
  const buttons=Object.entries(services).map(([key,s])=>`<button type="button" class="service ${key}" onclick="guestGo('${key}')">${serviceIcon(s)}<span><span class="flex wrap"><b>${s.title}</b>${s.info?'<span class="stamp">Em breve</span>':''}</span><small>${s.subtitle}</small></span>${icon('arrow')}</button>`).join('')
  guestView(`<div class="intro">${tagArt}<div class="eyebrow">Central do hóspede</div><h1>Boas-vindas!</h1><p>Aqui você encontra, em um só lugar, os serviços de que precisa durante a sua hospedagem.</p></div>
- ${storedTicket?'<button class="resume primary" onclick="guestGo(\'acompanhamento\')">Acompanhar meu pedido</button>':''}
+ ${Object.keys(inquiries).filter(d=>inquiries[d]).map(d=>`<button class="resume primary" onclick="guestGo('${trackingRoute(d)}')">${d==='manutencao'?'Acompanhar meu reparo':'Acompanhar meu pedido · Governança'}</button>`).join('')}
  <h2>Como podemos ajudar?</h2><div class="choices">${buttons}</div>
  <p class="hint">Precisa de ajuda agora? Fale com a recepção.</p>`,true)
 }
@@ -179,22 +424,34 @@ function coming(key){
 function welcome(){guestGo('inicio')}
 function guestGo(to,mode='push'){
  clearTimeout(followTimer);followKey='';pollGeneration++
- const pages=['inicio','governanca','manutencao','room-service','solicitacao','acompanhamento']
- if(!pages.includes(to)||to==='acompanhamento'&&!storedTicket)to='inicio'
- if(to==='solicitacao'&&storedTicket)to='acompanhamento'
+ const pages=['inicio','governanca','manutencao','room-service','reparo','acompanhar-reparo','solicitacao','acompanhamento']
+ department=['manutencao','reparo','acompanhar-reparo'].includes(to)?'manutencao':'governanca'
+ storedTicket=inquiries[department]
+ if(!pages.includes(to)||to===trackingRoute(department)&&!storedTicket)to='inicio'
+ if(['solicitacao','reparo'].includes(to)&&storedTicket)to=trackingRoute(department)
  if(standalone&&typeof history!=='undefined'){
   const hash=to==='inicio'?'':'#'+to
   if(location.hash!==hash)try{history[mode==='push'?'pushState':'replaceState']({},'',location.pathname+location.search+hash)}catch{}
  }
  if(to==='governanca')housekeeping()
- else if(to==='solicitacao')guestForm()
- else if(to==='acompanhamento')showTicket()
+ else if(to==='manutencao')maintenance()
+ else if(to==='solicitacao'||to==='reparo')guestForm()
+ else if(to===trackingRoute(department))showTicket()
  else if(to==='inicio')guestHub()
  else coming(to)
- if(standalone&&typeof document!=='undefined')document.title=(services[to]?.title||({inicio:'Central do hóspede',solicitacao:'Seu pedido',acompanhamento:'Acompanhar pedido'})[to])+' · Dobra'
+ guestTitle=(services[to]?.title||({reparo:'Solicitar reparo','acompanhar-reparo':'Acompanhar reparo',inicio:'Central do hóspede',solicitacao:'Seu pedido',acompanhamento:'Acompanhar pedido'})[to])
+ localizeGuest()
  globalThis.scrollTo?.(0,0)
 }
 if(standalone)globalThis.addEventListener?.('popstate',()=>guestGo(location.hash.slice(1)||'inicio','replace'))
+function maintenance(){
+ guestView(`<div class="manutencao">${serviceIcon(services.manutencao)}</div>
+ <h1>Manutenção</h1><p>Algo no apartamento não está funcionando? Informe o problema para que nossa equipe possa ajudar.</p>
+ <p>Você pode solicitar reparos no ar-condicionado, chuveiro, iluminação, fechadura, TV e outros itens do quarto.</p>
+ <div class="notice">Em caso de risco ou urgência, ligue imediatamente para a recepção.</div>
+ <button class="primary" onclick="guestGo('${storedTicket?'acompanhar-reparo':'reparo'}')">${storedTicket?'Acompanhar meu reparo':'Solicitar reparo'} →</button>
+ <small>A recepção confirma a hospedagem. Você acompanha o responsável e o horário previsto nesta página.</small>`)
+}
 function housekeeping(){
  guestView(`<div class="welcome">
  <svg viewBox="0 0 300 140" style="width:100%;height:135px" aria-hidden="true">
@@ -214,20 +471,20 @@ function housekeeping(){
  <small>Se precisar de ajuda urgente, ligue para a recepção.</small>`)
 }
 function guestView(body,hub=false){
- app.innerHTML=guestStyles+'<section class="center'+(hub?' hub':'')+'">'+brand+(hub?body:hubBack+'<div class="card stack">'+body+'</div>')+
+ app.innerHTML=guestStyles+'<section class="center'+(hub?' hub':'')+'">'+languageMenu()+(hub?body:hubBack+'<div class="card stack">'+body+'</div>')+
  (demo?'<p style="margin:15px 0;text-align:center">Demonstração · Nenhum pedido real será enviado.</p>'+(standalone?'':'<button onclick="backTeam()">Voltar à equipe</button>'):'')+'</section>'
 }
 function guestForm(){
- guestView('<div class="flex sp"><h2>Seu pedido</h2><button class="plain" onclick="guestGo(&quot;governanca&quot;)">Voltar</button></div>'+requestForm(true))
+ guestView(`<div class="flex sp"><h2>${department==='manutencao'?'Solicitar reparo':'Seu pedido'}</h2><button class="plain" onclick="guestGo('${department}')">Voltar</button></div>`+requestForm(true,department))
 }
 function remember(k){
- storedTicket=k
+ storedTicket=inquiries[department]=k
  if(demo)return
- try{if(k)sessionStorage.setItem('dobra-follow',k);else sessionStorage.removeItem('dobra-follow')}catch{}
+ try{if(k)sessionStorage.setItem(storageKey(department),k);else sessionStorage.removeItem(storageKey(department))}catch{}
 }
 function restartGuest(){remember('');guestGo('inicio','replace')}
-function track(key){
- remember(key);guestGo('acompanhamento','replace')
+function track(key,d='governanca'){
+ department=d;remember(key);guestGo(trackingRoute(d),'replace')
 }
 function showTicket(){
  followKey=storedTicket
@@ -240,36 +497,36 @@ async function pollGuest(){
  try{
   const t=await api('status',{key:k})
   if(generation!==pollGeneration||k!==followKey||!$('tracking'))return
-  const active=t.state<3,late=active&&t.now>t.eta
-  const titles=['Pedido recebido','Aguardando a equipe','Em atendimento','Entrega finalizada','Atendimento concluído','Pedido cancelado']
-  const descriptions=['A recepção está conferindo os dados da hospedagem.','A recepção confirmou seu pedido. Aguardamos o aceite da governança.','A equipe já assumiu seu atendimento.','Se faltou algo, fale com a recepção.','Obrigado por se hospedar conosco!','Para mais informações, entre em contato com a recepção.']
-  const hour=ms=>new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})
-  const date=ms=>new Date(ms).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'})
+  const repair=t.sector==='manutencao',active=t.state<3,late=active&&t.now>t.eta
+  const titles=['Pedido recebido','Aguardando a equipe','Em atendimento',repair?'Reparo finalizado':'Entrega finalizada','Atendimento concluído','Pedido cancelado']
+  const descriptions=['A recepção está conferindo os dados da hospedagem.','A recepção confirmou seu pedido. Aguardamos o aceite da '+(repair?'manutenção.':'governança.'),'A equipe já assumiu seu atendimento.',repair?'Se o problema persistir, fale com a recepção.':'Se faltou algo, fale com a recepção.','Obrigado por se hospedar conosco!','Para mais informações, entre em contato com a recepção.']
+  const hour=ms=>new Date(ms).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})
+  const date=ms=>new Date(ms).toLocaleDateString(locale(),{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'})
   const when=ms=>(date(ms)!==date(t.now)?date(ms)+' · ':'')+hour(ms)
-  const line=(label,value)=>'<div class="flex sp"><span>'+label+'</span><b>'+value+'</b></div>'
-  $('tracking').innerHTML=`<small>Protocolo #${t.id} · ${date(t.created)}</small><h1>${titles[t.state]}</h1>
+  const line=(label,value)=>'<div class="flex sp"><span>'+tr(label)+'</span><b>'+value+'</b></div>'
+  $('tracking').innerHTML=`<small>${tr(repair?'Manutenção':'Governança')} · ${tr('Protocolo')} #${t.id} · ${date(t.created)}</small><h1>${tr(titles[t.state])}</h1>
   <div class="steps">${[0,1,2,3].map(i=>'<i class="'+(t.state!==5&&t.state>=i?'filled':'')+'"></i>').join('')}</div>
-  ${t.reopened&&active?'<div class="notice">A recepção reabriu seu chamado para dar continuidade ao atendimento.</div>':''}
-  <p>${descriptions[t.state]}</p>
-  ${t.items?.length?'<div><small>Seu pedido</small><b>'+t.items.map(i=>esc(i.qty)+' × '+esc(i.item)).join(' · ')+'</b></div>':''}
+  ${t.reopened&&active?'<div class="notice">' +tr('A recepção reabriu seu chamado para dar continuidade ao atendimento.')+'</div>':''}
+  <p>${tr(descriptions[t.state])}</p>
+  ${t.items?.length?'<div><small>' +tr('Seu pedido')+'</small><b>'+t.items.map(i=>(repair?'':esc(i.qty)+' × ')+esc(tr(i.item))).join(' · ')+'</b></div>':''}
   ${line('Pedido enviado',when(t.created))}
   ${t.accepted?line('Aceite inicial',esc(t.initial)+' · '+when(t.accepted))+line('Responsável atual',esc(t.owner))+(t.since!==t.accepted?line('Reatribuído às',when(t.since)):'')+(t.by!==t.owner&&t.since!==t.accepted?line('Atribuído por',esc(t.by)):''):''}
-  ${t.done?line('Entregue às',when(t.done)):''}
-  ${active?'<div class="notice">'+(late?'<b>O horário previsto já passou.</b><p>Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.</p>':'<small>Previsão de entrega</small><h1>'+when(t.eta)+'</h1><p>Em cerca de '+Math.max(1,Math.ceil((t.eta-t.now)/60000))+' min · horário de Brasília</p>')+'</div>':''}
-  <small>Atualizado às ${hour(t.now)}${active?' · Atualização automática':''}</small>`
+  ${t.done?line(repair?'Concluído às':'Entregue às',when(t.done)):''}
+  ${active?'<div class="notice">'+(late?'<b>' +tr('O horário previsto já passou.')+'</b><p>' +tr('Aguardamos um novo horário da equipe. Se precisar, ligue para a recepção.')+'</p>':'<small>'+tr(repair?'Previsão de atendimento':'Previsão de entrega')+'</small><h1>'+when(t.eta)+'</h1><p>' +tr('Em cerca de')+' '+Math.max(1,Math.ceil((t.eta-t.now)/60000))+' min · '+tr('horário de Brasília')+'</p>')+'</div>':''}
+  <small>${tr('Atualizado às')} ${hour(t.now)}${active?' · '+tr('Atualização automática'):''}</small>`
   if(t.state===5)return
   if(t.state===4){followTimer=setTimeout(pollGuest,30000);return}
  }catch(e){
   if(generation!==pollGeneration||k!==followKey||!$('tracking'))return
-  $('tracking').innerHTML='<p>'+esc(e.message)+'</p><button onclick="clearTimeout(followTimer);pollGuest()">Atualizar</button>'
+  $('tracking').innerHTML='<p>'+esc(guestError(e.message))+'</p><button onclick="clearTimeout(followTimer);pollGuest()">' +tr('Atualizar')+'</button>'
   if(e.message.includes('expirado')||e.message.includes('não encontrado'))return
  }
  followTimer=setTimeout(pollGuest,5000)
 }
 function openGuest(){
- let k=''
- try{k=sessionStorage.getItem('dobra-follow')}catch{}
- if(!demo&&/^[0-9a-f]{32}$/i.test(k||''))storedTicket=k
+ if(!demo)for(const d of Object.keys(inquiries)){
+  try{const k=sessionStorage.getItem(storageKey(d));if(/^[0-9a-f]{32}$/i.test(k||''))inquiries[d]=k}catch{}
+ }
  guestGo((location.hash||'').slice(1)||'inicio','replace')
 }
 
