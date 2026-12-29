@@ -1,5 +1,9 @@
 const demoStaff=[['s','Marina Costa','sg'],['r','Bruno Dias','rec'],['c','Ana Lima','cam'],['d','Rita Alves','cam'],['l','Luísa Reis','sr']].map(([id,name,role])=>({id,name,role}))
 let viewer='',data=[]
+const samplePhotos=new Map()
+function demoPhoto(t,b){
+ if(t.sector==='manutencao'&&b.photo){samplePhotos.set(t.id,b.photo);t.hasPhoto=true}
+}
 function persist(){try{localStorage.setItem('dobra-sample-22',JSON.stringify(data))}catch{}}
 function seed(){
  const start=Date.parse(day(Date.now())+'T00:00:00-03:00'),elapsed=Date.now()-start
@@ -38,7 +42,7 @@ async function simulate(path,b){
  if(path==='logout'){viewer='';return {}}
  if(path==='guest'){
   const t=create({id:'guest',role:'guest',name:'Hóspede'},b,data[0].id+1)
-  t.key=b.key;data.unshift(t);persist();return {id:t.id}
+  demoPhoto(t,b);t.key=b.key;data.unshift(t);persist();return {id:t.id}
  }
  if(path==='status'){
   const t=data.find(t=>t.key===b.key)
@@ -67,7 +71,12 @@ async function simulate(path,b){
   return {}
  }
  if(path==='list')return {u:user,staff:demoStaff.filter(a=>a.enabled||management(user)),now:Date.now(),rows:structuredClone(data.filter(t=>reception(user)||t.released&&sector(t)===unit(user)&&(supervisor(user)||t.state===1||t.state===2&&t.owner===user.id))).map(t=>{if(mobileRole(user)&&t.state===1)t.guestName=(t.guestName||'').trim().split(/\s+/)[0];else if(!reception(user)&&lead(user))delete t.guestName;return t})}
+ if(path==='photo'){
+  const t=data.find(t=>t.id===b.id)
+  check(t&&samplePhotos.has(t.id)&&(reception(user)||t.released&&(user.role==='sm'||user.role==='tec'&&t.state===2&&t.owner===user.id)))
+  return {jpeg:samplePhotos.get(t.id)}
+ }
  if(path==='action'){change(user,data.find(t=>t.id===b.id),b,demoStaff);persist();return {}}
- const t=create(user,b,data[0].id+1)
+ const t=create(user,b,data[0].id+1);demoPhoto(t,b)
  data.unshift(t);persist();return {id:t.id}
 }

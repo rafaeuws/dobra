@@ -1,5 +1,14 @@
 // The server receives stable Portuguese catalog values. Only the guest labels change.
 const guestPhrases=new Map(`
+Foto do problema (opcional)|Photo of the problem (optional)|Foto del problema (opcional)
+Fotografe apenas o defeito. Evite pessoas, documentos e objetos pessoais.|Show only the problem. Avoid people, documents and personal belongings.|Fotografía solo el problema. Evita personas, documentos y objetos personales.
+Anexar foto|Attach a photo|Adjuntar foto
+Remover foto|Remove photo|Eliminar foto
+Trocar foto|Change photo|Cambiar foto
+Uma imagem de até 15 MB.|One image up to 15 MB.|Una imagen de hasta 15 MB.
+Preparando foto…|Preparing photo…|Preparando foto…
+Foto inválida. Escolha outra imagem.|Unable to read the photo. Choose another image.|No se pudo leer la foto. Elige otra imagen.
+A imagem excede 15 MB. Escolha outra foto.|The image exceeds 15 MB. Choose another photo.|La imagen supera los 15 MB. Elige otra foto.
 Central do hóspede|Guest services|Servicios para huéspedes
 Boas-vindas!|Welcome!|¡Te damos la bienvenida!
 Aqui você encontra, em um só lugar, os serviços de que precisa durante a sua hospedagem.|Everything you need during your stay, all in one place.|Aquí encontrarás en un solo lugar los servicios que necesitas durante tu estancia.
@@ -165,6 +174,8 @@ function localizeGuest(){
   if(!originals.has(el))originals.set(el,el[prop])
   el[prop]=tr(originals.get(el))
  }
+ const status=root.querySelector('.photoBox [role=status]')
+ if(status?.dataset.message)status.textContent=tr(status.dataset.message)
  const problem=root.querySelector('[name=problem]')
  if(problem)describeIssue(problem)
  const error=root.querySelector('.err')

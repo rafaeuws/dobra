@@ -22,6 +22,16 @@ As animações seguem a preferência de redução de movimento do aparelho. As a
 
 Cada reparo registra um problema principal. O hóspede pode acompanhar uma solicitação de cada setor na mesma aba. Para abrir outro chamado do mesmo setor, encerre a consulta anterior. Isso remove o acompanhamento local sem cancelar o serviço. Em dispositivo compartilhado, encerre as duas consultas antes de sair.
 
+### Foto opcional do problema
+
+O hóspede ou a recepção pode selecionar uma imagem de até 15 MB no pedido de manutenção. Em celulares, as opções de câmera e galeria dependem do navegador. É possível trocar ou remover a foto antes de enviar. Se o formato não for aceito, tente uma foto JPEG ou PNG ou prossiga sem anexo. Evite rostos, documentos e pertences.
+
+Na fila disponível aparece apenas a indicação do anexo. Após aceitar ou receber a atribuição, o técnico toca em **Ver foto do problema**. A reatribuição e a finalização encerram o acesso do técnico anterior. A recepção, a gestão e a supervisão de manutenção (após liberação) podem abrir a foto nos detalhes. A imagem não aparece no portal de acompanhamento nem no CSV.
+
+O navegador reduz a imagem para até 1440 px no lado maior. O servidor valida e recodifica o JPEG sem metadados usando Sharp. O anexo é gravado separadamente no Neon, na tabela repair_photos, criada na inicialização. Os dados permanecem vinculados ao chamado enquanto existir o registro, inclusive após o fechamento. Não há expiração automática da imagem. Considere o espaço disponível e a política de retenção do hotel.
+
+Ao atualizar, inclua package.json, package-lock.json e schema.sql. Mantenha o build com npm install --omit=dev && npm run build. A prévia HTML local serve para testar a seleção, troca e remoção de uma foto fictícia. Ela não envia imagens ao hotel.
+
 ### Metas iniciais de manutenção
 
 | Minutos | Problemas |

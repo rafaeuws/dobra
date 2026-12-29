@@ -101,6 +101,18 @@ main>.page{width:100%;flex:1;margin:0 auto;padding-bottom:30px}
 .serviceSelect{width:100%;max-width:100%;min-width:0}
 #problemFields,#problemFields label,form{min-width:0}
 #estimate:empty{display:none}
+
+.photoBox{margin-top:16px;display:grid;gap:8px;min-width:0}
+.photoBox .pickPhoto,.viewPhoto{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;color:#07685c;border-radius:12px;background:#eff9f6;border:1px dashed #86bdb4;cursor:pointer;font-weight:600;position:relative}
+.pickPhoto input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pickPhoto:focus-within{outline:2px solid #087769;outline-offset:2px}
+.photoBox img{width:100%;height:160px;object-fit:contain;border-radius:12px;background:#edf3f3}
+.photoBox .removePhoto{min-height:44px;color:#993925;margin:4px auto}
+.photoBox [role=status]{color:#9e401c}
+.photoBox [role=status]:empty{display:none}
+.maid .viewPhoto,.viewPhoto{width:100%;margin:8px 0}
+#photoViewer{width:min(96vw,850px);padding:14px}
+#photoViewer img{display:block;width:100%;max-height:72vh;object-fit:contain;margin-top:12px}
 </style>
 <div id="offline" role="alert"></div><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
@@ -146,7 +158,73 @@ function requestItems(repair){
  <option value="">Escolha o problema</option>
  ${Object.entries(repairs).map(([category,items])=>'<optgroup label="'+category+'">'+Object.keys(items).map(item=>opt(item,item,'')).join('')+'</optgroup>').join('')}
  </select></label><small>Selecione o problema principal. Para “Outros”, descreva o defeito nas observações.</small>
- <div class="notice" id="estimate" aria-live="polite"></div>`
+ <div class="notice" id="estimate" aria-live="polite"></div>
+ <div class="photoBox">
+ <b>Foto do problema (opcional)</b>
+ <small>Fotografe apenas o defeito. Evite pessoas, documentos e objetos pessoais.</small>
+ <div hidden data-preview><img alt=""><button type="button" class="removePhoto" onclick="clearPhoto(this.closest('.photoBox'))">Remover foto</button></div>
+ <label class="pickPhoto"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg><span data-pick>Anexar foto</span><span data-swap hidden>Trocar foto</span><input type="file" accept="image/*" onchange="preparePhoto(this)"></label>
+ <small>Uma imagem de até 15 MB.</small>
+ <small role="status" aria-live="polite"></small>
+ </div>`
+}
+function photoMessage(box,msg){
+ const status=box.querySelector('[role=status]')
+ status.dataset.message=msg
+ status.textContent=box.closest('form').noValidate?tr(msg):msg
+}
+function clearPhoto(box){
+ box.serial=(box.serial||0)+1
+ box.photo=''
+ box.busy=false
+ box.querySelector('input').value=''
+ box.querySelector('img').removeAttribute('src')
+ box.querySelector('[data-preview]').hidden=box.querySelector('[data-swap]').hidden=true
+ box.querySelector('[data-pick]').hidden=false
+ box.closest('form').querySelector('.primary').disabled=false
+ photoMessage(box,'')
+}
+async function preparePhoto(input){
+ const file=input.files[0]
+ if(!file)return
+ const box=input.closest('.photoBox')
+ clearPhoto(box)
+ const serial=box.serial
+ if(file.size>15*1024*1024)return photoMessage(box,'A imagem excede 15 MB. Escolha outra foto.')
+ if(!file.type.startsWith('image/')||file.type.includes('svg'))return photoMessage(box,'Foto inválida. Escolha outra imagem.')
+ const submit=input.form.querySelector('.primary')
+ box.busy=submit.disabled=true
+ photoMessage(box,'Preparando foto…')
+ const url=URL.createObjectURL(file)
+ try{
+  const image=new Image()
+  image.src=url
+  await image.decode()
+  if(!box.isConnected||box.serial!==serial)return
+  const canvas=document.createElement('canvas')
+  const ctx=canvas.getContext('2d',{alpha:false})
+  let jpeg=''
+  for(const limit of [1440,1024,720]){
+   const scale=Math.min(1,limit/Math.max(image.naturalWidth,image.naturalHeight))
+   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale))
+   canvas.height=Math.max(1,Math.round(image.naturalHeight*scale))
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+   ctx.drawImage(image,0,0,canvas.width,canvas.height)
+   jpeg=canvas.toDataURL('image/jpeg',.82)
+   if(jpeg.length<900000)break
+  }
+  if(!jpeg.startsWith('data:image/jpeg;base64,')||jpeg.length>=900000)throw Error()
+  box.photo=jpeg.split(',')[1]
+  box.querySelector('img').src=jpeg
+  box.querySelector('[data-preview]').hidden=box.querySelector('[data-swap]').hidden=false
+  box.querySelector('[data-pick]').hidden=true
+  photoMessage(box,'')
+ }catch{
+  if(box.serial===serial)photoMessage(box,'Foto inválida. Escolha outra imagem.')
+ }finally{
+  URL.revokeObjectURL(url)
+  if(box.serial===serial&&box.isConnected)box.busy=submit.disabled=false
+ }
 }
 function describeIssue(el){
  const item=el.value
@@ -160,7 +238,13 @@ function switchDepartment(el){
  el.form.elements.note.placeholder=el.value==='manutencao'?'Ex. O ar liga, mas não esfria.':'Para Outros, descreva o pedido.'
 }
 async function submitRequest(e,g){
- e.preventDefault();const f=e.target,b=Object.fromEntries(new FormData(f)),button=f.querySelector('button');button.disabled=true
+ e.preventDefault();const f=e.target,b=Object.fromEntries(new FormData(f)),button=f.querySelector('.primary')
+ const box=f.querySelector('.photoBox')
+ if(button.disabled||box?.busy)return
+ button.disabled=true
+ if(box?.photo)b.photo=box.photo
+ if(box)box.querySelectorAll('input,button').forEach(el=>el.disabled=true)
+ if(f.elements.sector)f.elements.sector.disabled=true
  b.items=b.sector==='manutencao'?[{item:b.problem,qty:1}]:Object.keys(catalog).map((item,i)=>({item,qty:+b['q'+i]})).filter(x=>x.qty);b.urgent=!!b.urgent
  try{
  if(g){
@@ -172,10 +256,21 @@ async function submitRequest(e,g){
  const result=await api(g?'guest':'new',b)
  if(g)track(b.key,b.sector)
  else{modal.close();go(1);await refresh();toast('Solicitação #'+result.id+' criada.')}
- }catch(err){const error=f.querySelector('.err');error.dataset.message=err.message;error.textContent=g?guestError(err.message):err.message;button.disabled=false}
+ }catch(err){const error=f.querySelector('.err');error.dataset.message=err.message;error.textContent=g?guestError(err.message):err.message;button.disabled=false
+ if(box)box.querySelectorAll('input,button').forEach(el=>el.disabled=false)
+ if(f.elements.sector)f.elements.sector.disabled=false}
 }
 // The server receives stable Portuguese catalog values. Only the guest labels change.
 const guestPhrases=new Map(`
+Foto do problema (opcional)|Photo of the problem (optional)|Foto del problema (opcional)
+Fotografe apenas o defeito. Evite pessoas, documentos e objetos pessoais.|Show only the problem. Avoid people, documents and personal belongings.|Fotografía solo el problema. Evita personas, documentos y objetos personales.
+Anexar foto|Attach a photo|Adjuntar foto
+Remover foto|Remove photo|Eliminar foto
+Trocar foto|Change photo|Cambiar foto
+Uma imagem de até 15 MB.|One image up to 15 MB.|Una imagen de hasta 15 MB.
+Preparando foto…|Preparing photo…|Preparando foto…
+Foto inválida. Escolha outra imagem.|Unable to read the photo. Choose another image.|No se pudo leer la foto. Elige otra imagen.
+A imagem excede 15 MB. Escolha outra foto.|The image exceeds 15 MB. Choose another photo.|La imagen supera los 15 MB. Elige otra foto.
 Central do hóspede|Guest services|Servicios para huéspedes
 Boas-vindas!|Welcome!|¡Te damos la bienvenida!
 Aqui você encontra, em um só lugar, os serviços de que precisa durante a sua hospedagem.|Everything you need during your stay, all in one place.|Aquí encontrarás en un solo lugar los servicios que necesitas durante tu estancia.
@@ -341,6 +436,8 @@ function localizeGuest(){
   if(!originals.has(el))originals.set(el,el[prop])
   el[prop]=tr(originals.get(el))
  }
+ const status=root.querySelector('.photoBox [role=status]')
+ if(status?.dataset.message)status.textContent=tr(status.dataset.message)
  const problem=root.querySelector('[name=problem]')
  if(problem)describeIssue(problem)
  const error=root.querySelector('.err')

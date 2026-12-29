@@ -101,6 +101,18 @@ main>.page{width:100%;flex:1;margin:0 auto;padding-bottom:30px}
 .serviceSelect{width:100%;max-width:100%;min-width:0}
 #problemFields,#problemFields label,form{min-width:0}
 #estimate:empty{display:none}
+
+.photoBox{margin-top:16px;display:grid;gap:8px;min-width:0}
+.photoBox .pickPhoto,.viewPhoto{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;color:#07685c;border-radius:12px;background:#eff9f6;border:1px dashed #86bdb4;cursor:pointer;font-weight:600;position:relative}
+.pickPhoto input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pickPhoto:focus-within{outline:2px solid #087769;outline-offset:2px}
+.photoBox img{width:100%;height:160px;object-fit:contain;border-radius:12px;background:#edf3f3}
+.photoBox .removePhoto{min-height:44px;color:#993925;margin:4px auto}
+.photoBox [role=status]{color:#9e401c}
+.photoBox [role=status]:empty{display:none}
+.maid .viewPhoto,.viewPhoto{width:100%;margin:8px 0}
+#photoViewer{width:min(96vw,850px);padding:14px}
+#photoViewer img{display:block;width:100%;max-height:72vh;object-fit:contain;margin-top:12px}
 </style>
 <div id="offline" role="alert"></div><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
@@ -130,6 +142,7 @@ async function api(path,b={}){
 }
 /*SIM*/
 function login(){
+ $('photoViewer')?.close?.()
  seq++;u=null;teamContacts=[];modal.innerHTML='';guestMode=false;rows=[];staff=[];known=null;
  app.innerHTML='<section class="center">'+brand+'<form class="card" onsubmit="signIn(event)"><h1>Acesso da equipe</h1><label>Usuário<input name="id" required autocapitalize="none" spellcheck="false" autocomplete="username"></label><label>Senha<input type="password" name="password" required autocomplete="current-password"></label><button class="primary">Entrar</button><button type="button" onclick="portal()">Sou hóspede</button></form></section>'
 }
@@ -175,6 +188,8 @@ async function refresh(initial=false,automatic=false){
    from=day(now()-6*86400000);until=day(now());scope='';reportUnit=queueUnit=''
    go(routePage(),'active',false)
   }
+  const viewer=$('photoViewer')
+  if(viewer?.open&&!rows.some(t=>t.id===Number(viewer.dataset.id)&&(!mobileRole(u)||currentUser(t))))viewer.close()
   syncCounters()
   const at=now()
   const clockKey=Math.floor(at/60000)+'/'+rows.filter(t=>t.state<3).map(t=>[t.id,Math.ceil((deadline(t)-at)/60000),overdue(t,at),near(t,at),Math.floor(overTime(t,at)/60000)].join(':')).join(',')
@@ -240,6 +255,30 @@ async function allowMaidAlerts(){
   toast(permission==='granted'?'Avisos ativados com o sistema aberto.':'Os avisos continuam disponíveis nesta tela.')
  }catch{toast('Use os avisos desta tela.')}
 }
+function photoButton(t){
+ return t.hasPhoto?'<button type="button" class="viewPhoto" onclick="viewPhoto('+t.id+')">Ver foto do problema</button>':''
+}
+async function viewPhoto(id){
+ const t=rows.find(x=>x.id===id)
+ if(!t?.hasPhoto)return
+ const viewer=document.createElement('dialog')
+ viewer.id='photoViewer'
+ viewer.setAttribute('aria-label','Foto do problema')
+ viewer.dataset.id=id
+ viewer.innerHTML='<div class="flex sp"><b>Apto. '+esc(t.room)+' · #'+id+'</b><button onclick="this.closest(&quot;dialog&quot;).close()">Fechar foto</button></div><p role="status">Carregando foto…</p>'
+ viewer.onclose=()=>viewer.remove()
+ document.body.append(viewer)
+ viewer.showModal()
+ try{
+  const {jpeg}=await api('photo',{id})
+  if(!viewer.open)return
+  const img=new Image()
+  img.alt='Foto do problema informado'
+  img.src='data:image/jpeg;base64,'+jpeg
+  await img.decode()
+  viewer.querySelector('p').replaceWith(img)
+ }catch{viewer.querySelector('p').textContent='Foto indisponível. Feche e tente novamente.'}
+}
 function maidCard(t,own){
  const target=t.eta||deadline(t),room=esc(t.room)
  return `<article class="${own?'own ':''}${t.urgent?'urgent':''}" data-room="${room}">
@@ -248,7 +287,8 @@ function maidCard(t,own){
  <div class="guestLabel">${icon('guest')}<span>${esc(t.guestName||'Nome não informado')}</span></div>
  <ul>${t.items.map(i=>'<li><b>'+esc(i.qty)+'×</b>'+esc(i.item)+'</li>').join('')}</ul>
  ${t.note?'<p class="memo">'+esc(t.note)+'</p>':''}
- ${own?`<button class="finish" onclick="askFinish(${t.id},${t.rev})" ${accepting!==null?'disabled':''}>${icon('ok')}${u.role==='tec'?'Finalizar reparo':'Finalizar entrega'}</button>`:`<button class="primary accept" aria-label="Aceitar pedido do apartamento ${room}" onclick="takeMobile(${t.id},${t.rev})" ${accepting!==null?'disabled':''}>${accepting===t.id?'Aceitando…':'Aceitar'}</button>`}
+ ${own?photoButton(t):t.hasPhoto?'<small>Foto disponível após o aceite</small>':''}
+ ${own?`<button class="finish"  onclick="askFinish(${t.id},${t.rev})" ${accepting!==null?'disabled':''}>${icon('ok')}${u.role==='tec'?'Finalizar reparo':'Finalizar entrega'}</button>`:`<button class="primary accept" aria-label="Aceitar pedido do apartamento ${room}" onclick="takeMobile(${t.id},${t.rev})" ${accepting!==null?'disabled':''}>${accepting===t.id?'Aceitando…':'Aceitar'}</button>`}
  </article>`
 }
 function drawMaid(){
@@ -489,7 +529,73 @@ function requestItems(repair){
  <option value="">Escolha o problema</option>
  ${Object.entries(repairs).map(([category,items])=>'<optgroup label="'+category+'">'+Object.keys(items).map(item=>opt(item,item,'')).join('')+'</optgroup>').join('')}
  </select></label><small>Selecione o problema principal. Para “Outros”, descreva o defeito nas observações.</small>
- <div class="notice" id="estimate" aria-live="polite"></div>`
+ <div class="notice" id="estimate" aria-live="polite"></div>
+ <div class="photoBox">
+ <b>Foto do problema (opcional)</b>
+ <small>Fotografe apenas o defeito. Evite pessoas, documentos e objetos pessoais.</small>
+ <div hidden data-preview><img alt=""><button type="button" class="removePhoto" onclick="clearPhoto(this.closest('.photoBox'))">Remover foto</button></div>
+ <label class="pickPhoto"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg><span data-pick>Anexar foto</span><span data-swap hidden>Trocar foto</span><input type="file" accept="image/*" onchange="preparePhoto(this)"></label>
+ <small>Uma imagem de até 15 MB.</small>
+ <small role="status" aria-live="polite"></small>
+ </div>`
+}
+function photoMessage(box,msg){
+ const status=box.querySelector('[role=status]')
+ status.dataset.message=msg
+ status.textContent=box.closest('form').noValidate?tr(msg):msg
+}
+function clearPhoto(box){
+ box.serial=(box.serial||0)+1
+ box.photo=''
+ box.busy=false
+ box.querySelector('input').value=''
+ box.querySelector('img').removeAttribute('src')
+ box.querySelector('[data-preview]').hidden=box.querySelector('[data-swap]').hidden=true
+ box.querySelector('[data-pick]').hidden=false
+ box.closest('form').querySelector('.primary').disabled=false
+ photoMessage(box,'')
+}
+async function preparePhoto(input){
+ const file=input.files[0]
+ if(!file)return
+ const box=input.closest('.photoBox')
+ clearPhoto(box)
+ const serial=box.serial
+ if(file.size>15*1024*1024)return photoMessage(box,'A imagem excede 15 MB. Escolha outra foto.')
+ if(!file.type.startsWith('image/')||file.type.includes('svg'))return photoMessage(box,'Foto inválida. Escolha outra imagem.')
+ const submit=input.form.querySelector('.primary')
+ box.busy=submit.disabled=true
+ photoMessage(box,'Preparando foto…')
+ const url=URL.createObjectURL(file)
+ try{
+  const image=new Image()
+  image.src=url
+  await image.decode()
+  if(!box.isConnected||box.serial!==serial)return
+  const canvas=document.createElement('canvas')
+  const ctx=canvas.getContext('2d',{alpha:false})
+  let jpeg=''
+  for(const limit of [1440,1024,720]){
+   const scale=Math.min(1,limit/Math.max(image.naturalWidth,image.naturalHeight))
+   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale))
+   canvas.height=Math.max(1,Math.round(image.naturalHeight*scale))
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+   ctx.drawImage(image,0,0,canvas.width,canvas.height)
+   jpeg=canvas.toDataURL('image/jpeg',.82)
+   if(jpeg.length<900000)break
+  }
+  if(!jpeg.startsWith('data:image/jpeg;base64,')||jpeg.length>=900000)throw Error()
+  box.photo=jpeg.split(',')[1]
+  box.querySelector('img').src=jpeg
+  box.querySelector('[data-preview]').hidden=box.querySelector('[data-swap]').hidden=false
+  box.querySelector('[data-pick]').hidden=true
+  photoMessage(box,'')
+ }catch{
+  if(box.serial===serial)photoMessage(box,'Foto inválida. Escolha outra imagem.')
+ }finally{
+  URL.revokeObjectURL(url)
+  if(box.serial===serial&&box.isConnected)box.busy=submit.disabled=false
+ }
 }
 function describeIssue(el){
  const item=el.value
@@ -561,7 +667,13 @@ async function accountSubmit(e){
 
 function newTicket(){show('Nova solicitação',requestForm(false))}
 async function submitRequest(e,g){
- e.preventDefault();const f=e.target,b=Object.fromEntries(new FormData(f)),button=f.querySelector('button');button.disabled=true
+ e.preventDefault();const f=e.target,b=Object.fromEntries(new FormData(f)),button=f.querySelector('.primary')
+ const box=f.querySelector('.photoBox')
+ if(button.disabled||box?.busy)return
+ button.disabled=true
+ if(box?.photo)b.photo=box.photo
+ if(box)box.querySelectorAll('input,button').forEach(el=>el.disabled=true)
+ if(f.elements.sector)f.elements.sector.disabled=true
  b.items=b.sector==='manutencao'?[{item:b.problem,qty:1}]:Object.keys(catalog).map((item,i)=>({item,qty:+b['q'+i]})).filter(x=>x.qty);b.urgent=!!b.urgent
  try{
  if(g){
@@ -573,7 +685,9 @@ async function submitRequest(e,g){
  const result=await api(g?'guest':'new',b)
  if(g)track(b.key,b.sector)
  else{modal.close();go(1);await refresh();toast('Solicitação #'+result.id+' criada.')}
- }catch(err){const error=f.querySelector('.err');error.dataset.message=err.message;error.textContent=g?guestError(err.message):err.message;button.disabled=false}
+ }catch(err){const error=f.querySelector('.err');error.dataset.message=err.message;error.textContent=g?guestError(err.message):err.message;button.disabled=false
+ if(box)box.querySelectorAll('input,button').forEach(el=>el.disabled=false)
+ if(f.elements.sector)f.elements.sector.disabled=false}
 }
 function detail(id){
  if(mobileRole(u))return
@@ -586,6 +700,7 @@ function detail(id){
  ${t.state<3?'<div class="notice" id="liveDue">'+dueLabel(t,now())+'</div>':''}
  <div class="flex sp">${pill(t)}<b class="${late(t)?'late':''}">${mins((t.done||t.closed||now())-t.created)} min · Meta ${t.goal} min</b></div>
  <div class="summary"><small>${sectorName(t)}</small><h2>${items(t)}</h2><p>${esc(t.note)}</p>${r&&t.guestName?'<p>Hóspede · <b>'+esc(t.guestName)+'</b></p>':''}<br>Responsável · ${nameOf(t.owner)}<small>${stamp(t.created)} · ${t.guest?'Solicitado pelo hóspede':'Recepção'} · Prioridade ${t.urgent?'alta':'normal'}</small></div>
+ ${photoButton(t)}
  ${same?'<div class="notice">Há mais '+same+' pedido(s) em aberto para este apartamento. Confira possíveis duplicidades.</div>':''}
  ${r&&k===0?'<label class="notice"><input type="checkbox" id="verified"> Conferi o nome e o apartamento no sistema de hospedagem.</label>':''}
  ${k<4&&(r||s||mine)||r&&k===4?'<label>Nota interna<textarea id="note" maxlength="300" placeholder="Obrigatória ao cancelar ou reabrir"></textarea></label>':''}

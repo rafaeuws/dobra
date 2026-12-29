@@ -1,5 +1,20 @@
 'use strict'
 const http=require('node:http'),fs=require('node:fs'),crypto=require('node:crypto')
+const sharp=require('sharp')
+async function cleanPhoto(input){
+ const msg='Foto inválida. Escolha outra imagem.'
+ check(typeof input==='string'&&input.length<=900000&&/^[A-Za-z0-9+/]+={0,2}$/.test(input),msg)
+ const bytes=Buffer.from(input,'base64')
+ check(bytes[0]===255&&bytes[1]===216&&bytes[2]===255,msg)
+ try{
+  const image=sharp(bytes,{limitInputPixels:1440*1440,failOn:'warning'})
+  const meta=await image.metadata()
+  check(meta.format==='jpeg'&&meta.width<=1440&&meta.height<=1440)
+  const result=await image.rotate().jpeg({quality:80}).toBuffer()
+  check(result.length<=750000)
+  return result.toString('base64')
+ }catch{throw Error(msg)}
+}
 const {promisify}=require('node:util')
 const {management,canEdit,mobileRole,unit,sector,create,change,reception,supervisor,check,publicStatus}=require('./rules')
 process.umask(0o077)
@@ -97,7 +112,7 @@ async function serve(req,res){
  res.setHeader('Cache-Control','no-store')
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('X-Content-Type-Options','nosniff')
- res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  if(req.method==='GET'&&['/','/hospede','/hospede/'].includes(url)){
   res.setHeader('Content-Type','text/html;charset=utf-8')
   return res.end(url==='/'?html:guestPage)
@@ -107,7 +122,8 @@ async function serve(req,res){
  try{
  if(req.method==='GET'&&url==='/healthz')return send({ok:true,version:'2.2'})
  check(req.method==='POST'&&req.headers['x-dobra']==='1'&&(!req.headers['sec-fetch-site']||req.headers['sec-fetch-site']==='same-origin'))
- let raw='';req.setEncoding('utf8');for await(const c of req){raw+=c;check(raw.length<8192)}
+ const bodyLimit=url==='/guest'||url==='/new'?920000:8192
+ let raw='';req.setEncoding('utf8');for await(const c of req){raw+=c;check(raw.length<bodyLimit)}
  const b=JSON.parse(raw),now=Date.now(),token=digest(req.headers.cookie?.match(/(?:^|; )dobra=([a-f0-9]+)/)?.[1]||'')
  const cookie=(v,age)=>res.setHeader('Set-Cookie','dobra='+v+'; Max-Age='+age+'; Path=/; HttpOnly; SameSite=Strict'+(secure?'; Secure':''))
  if(url==='/login'){
@@ -148,6 +164,15 @@ async function serve(req,res){
   if(b.action==='password')await limit('password'+u.id,10,300000)
   return send(await manage(u,b,token))
  }
+ if(url==='/photo'){
+  check(Number.isInteger(b.id))
+  const found=await read.one('SELECT doc FROM tickets WHERE id=?',b.id)
+  const t=decode(found?.doc||'null')
+  check(t?.hasPhoto&&sector(t)==='manutencao'&&(reception(u)||t.released!=null&&(u.role==='sm'||u.role==='tec'&&t.state===2&&t.owner===u.id)))
+  const photo=await read.one('SELECT jpeg FROM repair_photos WHERE ticket_id=?',t.id)
+  check(photo,'Foto indisponível.')
+  return send(photo)
+ }
  if(url==='/list'){
   const version=digest(JSON.stringify([u,await read.one('SELECT v FROM changes WHERE id=1')]))
   if(b.version===version)return send({same:true,now:Date.now()})
@@ -155,7 +180,7 @@ async function serve(req,res){
    const mine=await read.all("SELECT doc FROM tickets WHERE COALESCE(doc->>'sector','governanca')=? AND (doc->>'released') IS NOT NULL AND (CAST(doc->>'state' AS INTEGER)=1 OR (CAST(doc->>'state' AS INTEGER)=2 AND doc->>'owner'=?)) ORDER BY id DESC",unit(u),u.id)
    const rows=mine.map(({doc})=>decode(doc)).filter(t=>sector(t)===unit(u)).map(t=>{
     const {id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName=''}=t
-    return {sector:sector(t),id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName:state===1?guestName.trim().split(/\s+/)[0]:guestName}
+    return {hasPhoto:!!t.hasPhoto,sector:sector(t),id,room,items,note,urgent,goal,state,owner,created,eta,rev,guestName:state===1?guestName.trim().split(/\s+/)[0]:guestName}
    })
    return send({u,staff:[],contacts,rows,now:Date.now(),version})
   }
@@ -174,6 +199,12 @@ async function serve(req,res){
   return send({u,staff:team,contacts,rows,now:Date.now(),version})
  }
  if(url==='/guest')await limit('guest'+ip,100,60000)
+ let jpeg
+ if((url==='/guest'||url==='/new')&&b.photo!=null){
+  check(b.sector==='manutencao'&&(url==='/guest'||reception(u)))
+  await limit('photo'+ip,60,60000)
+  jpeg=await cleanPhoto(b.photo)
+ }
  const result=await transaction(async q=>{
   if(url!=='/guest')check((await session(q,token))?.role===u.role)
   if(url==='/guest'||url==='/new'){
@@ -183,7 +214,9 @@ async function serve(req,res){
    if(prior)return prior
    const {id}=await q.one('SELECT coalesce(max(id),0)+1 AS id FROM tickets')
    const t=create(u,b,id)
+   if(jpeg)t.hasPhoto=true
    await q.all('INSERT INTO tickets VALUES(?,?,?)',id,JSON.stringify(t),key)
+   if(jpeg)await q.all('INSERT INTO repair_photos(ticket_id,jpeg) VALUES(?,?)',id,jpeg)
    await bump(q);return {id}
   }
   check(url==='/action'&&Number.isInteger(b.id))
