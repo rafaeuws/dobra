@@ -10,10 +10,13 @@ const services={
 }
 const guestStyles=`<style>
 .guestHead{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:16px}
-.guestHead .brand{margin:0}
-.guestHead .language{display:flex;gap:5px;align-items:center;color:#12594f;border:1px solid #c6dedb;border-radius:13px;background:white;padding-left:10px;position:relative}
-.guestHead .language svg{position:absolute;pointer-events:none}
-.guestHead .language select{margin:0;min-height:44px;cursor:pointer;color:inherit;border:0;padding:7px 4px 7px 25px;background:transparent;font-size:15px}
+.center .guestHead .brand{margin:0}
+.guestHead .language{display:flex;align-items:center}
+.guestHead .language button{position:relative;display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;font-size:14px;font-weight:600;color:#50686b}
+.guestHead .language button[aria-pressed=true]{color:#06695e;font-weight:750}
+.guestHead .language button[aria-pressed=true]::after{content:"";position:absolute;bottom:6px;width:20px;height:2px;background:currentColor;border-radius:2px}
+.guestHead .language button:focus-visible{outline:2px solid #087769;outline-offset:-2px}
+@media(hover:hover){.guestHead .language button:hover{background:#e6efee}}
 #tracking .flex{gap:8px;flex-wrap:wrap}
 #tracking b{overflow-wrap:anywhere}
 
@@ -28,8 +31,8 @@ const guestStyles=`<style>
 .hub h2{font-size:18px;margin:24px 0 12px;letter-spacing:-.3px}
 .hub .choices{display:grid;gap:12px}
 .hub .service{display:grid;grid-template-columns:60px 1fr 18px;justify-items:start;gap:15px;width:100%;text-align:left;padding:19px 18px;border-radius:18px;background:white;border:1px solid #dbe5e5;box-shadow:0 3px 12px #153b3706;color:#173c3a}
-.hub .service:hover,.hub .service:focus-visible{border-color:#157a69;background:#fbfffd}
-.hub .service.governanca{border-color:#7fc6b3}
+@media(hover:hover){.hub .service:hover{border-color:#157a69;background:#fbfffd}}
+.hub .service:focus-visible{border-color:#157a69;background:#fbfffd}
 .symbol{height:60px;width:60px;border-radius:18px;display:grid;place-items:center;background:#daf4ea;color:#086e5c}
 .symbol svg{height:38px;width:38px}
 .manutencao .symbol{color:#416794;background:#e6effb}

@@ -142,12 +142,15 @@ const guestError=message=>lang==='pt'||guestPhrases.has(message)?tr(message):tr(
 const originals=new WeakMap()
 let guestTitle=''
 function languageMenu(){
- return `<div class="guestHead">${brand}<label class="language"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><select aria-label="Idioma / Language / Idioma" onchange="switchLanguage(this.value)">${[['pt','Português'],['en','English'],['es','Español']].map(([id,name])=>opt(id,name,lang)).join('')}</select></label></div>`
+ const buttons=[['pt','Português'],['en','English'],['es','Español']].map(([id,name])=>
+  `<button type="button" lang="${id}" title="${name}" aria-label="${name}" data-lang="${id}" aria-pressed="${lang===id}" onclick="switchLanguage(this.dataset.lang)">${id.toUpperCase()}</button>`).join('')
+ return `<div class="guestHead">${brand}<div class="language" role="group" aria-label="Idioma / Language">${buttons}</div></div>`
 }
 function localizeGuest(){
  const root=app.querySelector?.('.center')
  if(!root)return
  root.lang=locale()
+ for(const button of root.querySelectorAll('.language button'))button.setAttribute('aria-pressed',String(button.dataset.lang===lang))
  if(standalone){document.documentElement.lang=locale();document.title=tr(guestTitle)+' · Dobra'}
  // Translate only interface text, never user input, option values or staff names.
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT)
